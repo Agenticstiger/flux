@@ -1,0 +1,115 @@
+diff --git a/node_modules/@vuepress/theme-default/dist/client/components/VPNavbarDropdown.vue b/node_modules/@vuepress/theme-default/dist/client/components/VPNavbarDropdown.vue
+index c45baf3..6d5c022 100644
+--- a/node_modules/@vuepress/theme-default/dist/client/components/VPNavbarDropdown.vue
++++ b/node_modules/@vuepress/theme-default/dist/client/components/VPNavbarDropdown.vue
+@@ -1,7 +1,7 @@
+ <script setup lang="ts">
+ import { FadeInExpandTransition } from '@vuepress/helper/client'
+-import { useToggle } from '@vueuse/core'
+-import { computed } from 'vue'
++import { onKeyStroke, useToggle } from '@vueuse/core'
++import { computed, ref, useId, useTemplateRef } from 'vue'
+ import { onContentUpdated } from 'vuepress/client'
+ 
+ import VPAutoLink from '@theme/VPAutoLink.vue'
+@@ -17,6 +17,16 @@ const { config } = defineProps<{
+ 
+ const [open, toggleOpen] = useToggle()
+ 
++const menuId = `vp-navbar-dropdown-${useId()}`
++
++const wrapper = useTemplateRef<HTMLElement>('wrapper')
++const button = useTemplateRef<HTMLButtonElement>('button')
++const mobileButton = useTemplateRef<HTMLButtonElement>('mobileButton')
++
++// Set by Escape over a list that hover shows. Cleared when the pointer enters
++// again, which also covers a leave the browser never reported.
++const dismissed = ref(false)
++
+ const dropdownAriaLabel = computed(() => config.ariaLabel || config.text)
+ 
+ const isLastItemOfArray = (arrayItem: unknown, array: unknown[]): boolean =>
+@@ -36,16 +46,47 @@ const handleDropdown = (event: UIEvent): void => {
+   else toggleOpen(false)
+ }
+ 
++/**
++ * Close the dropdown on Escape, as the WAI-ARIA disclosure navigation pattern
++ * does, and move focus back to its button when focus was inside it. A list
++ * shown on hover hides too, until the pointer leaves (WCAG 1.4.13).
++ */
++onKeyStroke('Escape', () => {
++  const element = wrapper.value
++  if (!element) return
++
++  const mobile = element.classList.contains('mobile')
++  const hovered = !mobile && element.matches(':hover')
++
++  if (!open.value && !hovered) return
++
++  toggleOpen(false)
++  dismissed.value = hovered
++
++  if (element.contains(document.activeElement)) {
++    const target = mobile ? mobileButton.value : button.value
++    target?.focus()
++  }
++})
++
+ onContentUpdated(() => {
+   toggleOpen(false)
+ })
+ </script>
+ 
+ <template>
+-  <div class="vp-navbar-dropdown-wrapper" :class="{ open }">
++  <div
++    ref="wrapper"
++    class="vp-navbar-dropdown-wrapper"
++    :class="{ open, dismissed }"
++    @mouseenter="dismissed = false"
++  >
+     <button
++      ref="button"
+       class="vp-navbar-dropdown-title"
+       type="button"
++      :aria-expanded="open"
++      :aria-controls="menuId"
+       :aria-label="dropdownAriaLabel"
+       @click="handleDropdown"
+     >
+@@ -54,8 +95,11 @@ onContentUpdated(() => {
+     </button>
+ 
+     <button
++      ref="mobileButton"
+       class="vp-navbar-dropdown-title-mobile"
+       type="button"
++      :aria-expanded="open"
++      :aria-controls="menuId"
+       :aria-label="dropdownAriaLabel"
+       @click="() => toggleOpen()"
+     >
+@@ -64,7 +108,7 @@ onContentUpdated(() => {
+     </button>
+ 
+     <FadeInExpandTransition>
+-      <ul v-show="open" class="vp-navbar-dropdown">
++      <ul :id="menuId" v-show="open" class="vp-navbar-dropdown">
+         <li
+           v-for="child in config.children"
+           :key="child.text"
+@@ -148,6 +192,13 @@ onContentUpdated(() => {
+         display: block !important;
+       }
+     }
++
++    // Escape hid a list that hover shows: keep it hidden until the pointer comes back.
++    &.dismissed:not(.open) {
++      .vp-navbar-dropdown {
++        display: none !important;
++      }
++    }
+   }
+ }
+ 
