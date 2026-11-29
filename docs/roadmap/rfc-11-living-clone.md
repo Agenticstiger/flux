@@ -65,8 +65,8 @@ spec:
 | `agentic` | with `fidelity: agentic` only | How a model is asked: `endpoint`, `budgetWindow`, and one block per skill role (`scenario`, `archetype`, `text`), each naming one of `skills[]` by `skill` and a cadence `every`. |
 
 `endpoint` is `http://` with a literal loopback address, `127.0.0.1` or `[::1]`, and a port. A host name is refused,
-`localhost` included, so name resolution cannot move the endpoint off the machine. `every` and `budgetWindow` are
-whole numbers of ticks. `notes` is inline text, or a descriptor `{mediaType: text/markdown, digest, size}` of a blob in the
+`localhost` included, so name resolution cannot move the endpoint off the machine. `budgetWindow` is required, and
+`every` and `budgetWindow` are whole numbers of ticks. `notes` is inline text, or a descriptor `{mediaType: text/markdown, digest, size}` of a blob in the
 bundle's content store (below); either way the bundle's digest binds it.
 
 How an implementation continues each history past `G` (its dwell, end and arrival rules) is not part of this RFC. Those
@@ -105,12 +105,15 @@ header cites. Those records are not bound, so checkpoints are the one exception 
 come from bound records: a checkpoint is trusted only as far as the clone's directory is. The body's content is the implementation's; the header is normative:
 
 ```json
-{"arrivalCursor":118,"body":{"digest":"sha256:…","size":30422016},"checkpoint":"flux-clone-checkpoint/1","cloneId":"sha256:…","entries":3,"kernel":"0.2.0","outcomes":12,"planDigest":"sha256:…","rows":{"membership_events":91650},"tick":300,"treeEdge":["sha256:…","sha256:…"]}
+{"arrivalCursor":118,"body":{"digest":"sha256:…","mediaType":"application/gzip","size":7340032},"checkpoint":"flux-clone-checkpoint/1","cloneId":"sha256:…","entries":3,"kernel":"0.2.0","outcomes":12,"plain":{"digest":"sha256:…","size":30422016},"planDigest":"sha256:…","rows":{"membership_events":91650},"tick":300,"treeEdge":["sha256:…","sha256:…"]}
 ```
 
 `treeEdge` holds the tree's right edge at the tick, at most `log2(N) + 1` hashes, so the head at `tick` follows from
-the header alone. `body.size` is the body's plain size: a reader inflates a compressed body to at most that many bytes
-and checks its digest before it parses it. A checkpoint is a cache, never evidence: whoever can write the clone's
+the header alone. `body` is a descriptor of the body's stored bytes: a reader checks their size and then their digest
+before anything else reads them. `plain` states the size and digest of the body once inflated, and equals `body`'s
+when the body is stored uncompressed. Since the header is not bound, a reader refuses a `plain.size` above a ceiling
+it sets before it inflates a byte, inflates to at most `plain.size` bytes, and checks `plain.digest` before it parses
+the body. A checkpoint is a cache, never evidence: whoever can write the clone's
 directory can write a header and a body that agree. A reader that does not trust the directory resumes from genesis.
 
 **The entries log.** `entries.ndjson`, one canonical object per line, written and synced before the first record it
@@ -198,7 +201,7 @@ every call due in a window must sum to at most the policy's `tokenBudget`.
   low end at or below its high end, or caps at or above zero; `by` names declared columns; `window` is a whole number
   of ticks.
 - `clone.agentic` appears only with `fidelity: agentic`; its endpoint is a literal loopback address; each `skill` names
-  one of `skills[]`; each `every` and the `budgetWindow` are whole numbers of ticks; the scheduled calls fit each
+  one of `skills[]`; `budgetWindow` is present; each `every` and the `budgetWindow` are whole numbers of ticks; the scheduled calls fit each
   window.
 - `notes` is a string or a descriptor of the stated shape.
 
@@ -207,7 +210,7 @@ every call due in a window must sum to at most the policy's `tokenBudget`.
 | Boundary | Threat | What the record does | How a verifier checks it |
 |---|---|---|---|
 | The record and its reader | A changed leaf, stream file or entry | the head binds every leaf, and each leaf binds its streams and entries | recompute the head; compare with one taken from a trusted channel |
-| The checkpoint | A forged checkpoint forges a continuation | a checkpoint is a cache, never evidence; the header's plain size bounds inflation | resume from genesis across a trust boundary |
+| The checkpoint | A forged checkpoint forges a continuation | a checkpoint is a cache, never evidence; the stored body is checked by size and digest first, and a stated plain size above the reader's own ceiling is refused before inflation, since the header is not bound | resume from genesis across a trust boundary |
 | The entries log | An entry outside its bounds, backdated, or ranked by its author | `open` bounds and caps for every author, checked at acceptance; `from`, `author` and `seq` set by the implementation | replay with the log and compare heads |
 | A content store | A swapped, truncated or oversized blob, or a link out of the store | size, then digest, before any parse; no link followed; descriptors only from bound records | read every blob as the rules above say |
 | The model server | Prompt injection, another process on the loopback port, an answer never recorded | a model's output is only a checked proposal; loopback only; every outcome stored and bound before use | replay offline; a missing outcome refuses |
