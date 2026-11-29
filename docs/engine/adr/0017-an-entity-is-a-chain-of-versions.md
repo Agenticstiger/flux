@@ -1,3 +1,7 @@
+---
+title: "ADR 0017: an entity is a chain of versions"
+---
+
 # ADR 0017: an entity is a chain of versions: two counted layouts, chained validity before a fixed horizon, tracked columns and their transitions, `previous`, as-of links, and a window that grows without rewriting
 
 ## Status
@@ -410,7 +414,8 @@ For each expose with a validity window whose profile table publishes `history`, 
 `start` and `length` from their histograms; `until` as the window's end it writes; `chain` as the member of
 `chain` that holds on at least 90 % of consecutive versions, the constant `CHAIN_HOLDS_AT_LEAST`, or no entry,
 recorded as unused because the versions do not chain, when neither does; `tracked` as each candidate column that
-moves in at least one published change, with its `initial` and `transitions`, and the others carried;
+moves in at least one published change, with its `initial` and `transitions`, and the others carried, among them a
+candidate drawn given another column and the column another candidate is drawn given (amendment of 2026-11-27);
 `reasons` from their histogram, without `several`; `end` as `closeLast` with the closed share of `lastVersion` as
 its `share`, when that share is above zero. `init` writes no `parent`: a profile publishes children per parent
 over rows, which are versions here, and no relationship of the contract says which parent holds an entity, so a
@@ -1005,3 +1010,232 @@ versions per entity: an ended entity holds the marker on one version.
   with the reason that an end marker closes none.
 - **What does not move.** A table with no end marker keeps `closeLast` and the bytes it had. No generator or plan
   code changes: `finalVersion` already keeps the final version open (section 5).
+
+## Amendment of 2026-11-27: `init` carries a candidate drawn given another column, and the column it is drawn given
+
+A candidate column that the bundle draws given another column (`levelWeightsGiven`, `given`) declares no `levels`
+in its emit, since its weights belong to the grouped draw. `init` tracked it all the same, and the seam refused the
+entry (`FLX-3403`, the column "is not categorical"), so `init` wrote no history for any table of the bundle, and
+failed outright when a window or a history file asked for one. A candidate that never moves, drawn given one that
+does, was refused at the seam by section 6's rule on a carried column drawn given a tracked one, with the same
+result. Which of two candidates was drawn from the other followed the order of their names.
+
+- **Carried.** A candidate that is drawn given another column is carried, and so is a candidate another candidate is
+  drawn given. A tracked column takes its values from the history alone, so its own given draw would never be read,
+  and a carried column keeps its first value, which a tracked parent would change under it. The outcome does not
+  depend on which column the grouped draw takes as the parent.
+- **The register.** Both columns' `initial` and `transitions` are listed as unused, each with its reason: "the column
+  is drawn given another, and a tracked column takes its values from the history alone, so it is carried", and
+  "another column is drawn given it, and a carried column keeps its first value". The grouped statistic is read, as
+  it was before the history. A candidate that moves no change keeps the reason it had, which is read first.
+- **The cost.** When the carried columns are the only ones that move, the entry tracks nothing, and every version
+  differs from the one before it by its validity window alone, as it already does for a table whose candidates never
+  move.
+- **What does not move.** A column drawn given a column that is no candidate was carried before, with the reason of
+  section 13, and keeps it; so does every bundle `init` wrote with a history before. The seam's refusals are
+  unchanged, and no generator or plan code changes. A release cut by the unused list gives the generated bundle of
+  the whole profile.
+
+## Amendment of 2026-11-27: a key's bins that weigh versions are filled up to their widths
+
+Section 3 lays the natural entity's key out over the entities, `E`, as KERNEL-SPEC section 8.2 lays a key out over
+rows: each bin takes `LRM(E, binWeights)` entities, and no more than it has values. A profile measures the key's
+histogram over the table's rows, so a bin's weight counts versions, and a bin whose entities have more versions than
+average gets more entities than it has values. Plan refused it, and `init` wrote no history for a table with a dense
+whole-number key.
+
+- **The allotment.** Over the entities, when no bin takes more than it holds, the allotment is the one above and the
+  bytes are unchanged. Otherwise each bin that overflows takes its width, and the entities left over are allotted
+  again over the other bins by their weights with the same rule, the bins keeping their own index as the tie-break,
+  until no bin overflows. It reads declared values and `E` only.
+- **The refusal.** `FLX-3403` only when the bins with a weight above zero hold fewer values than `E`. A bin of
+  weight zero takes no entity. A key that is not a history's natural entity is laid out over the rows as before, and an
+  overflowing bin there is still a declaration that contradicts itself.
+- **What it costs.** The capped bins hold fewer versions than the profile's weights say, so a scorecard that scores
+  the key column over the generated rows, its histogram or its mean, can read it away from what the profile
+  publishes. `fluxsim init` therefore writes neither property for the key when the layout fills a bin (it reads the
+  layout's own rule, so the two cannot disagree): the key keeps its bins and binWeights, which the layout reads, so
+  the histogram stays used; a published mean stays read by the check of the histogram, its reading saying that
+  the generated rows do not keep it; and a note on the expose says which bins are filled and which scores are left
+  out. A key whose bins fit keeps both properties.
+
+## Amendment of 2026-11-27: a change may move no tracked column
+
+Section 6 says a later version always differs from its previous one, and that with one tracked column every
+ordinary change moves it. A profile whose one tracked column is a foreign key into a public reference table
+shows where that is wrong. Such a column moves in far fewer changes than the history has: the profile's
+transitions count 400 moves among 850 changes, and the history moved the column in all 850.
+
+- **The key.** `history[].untracked` is a decimal string above 0 and below 1: the share of the ordinary changes
+  (section 6's `T`) that move no tracked column. Outside that range it is `FLX-3403`, and so it is with no
+  `tracked` entry, since with none no change moves one. A bundle that does not write it keeps its bytes and every
+  digest: the key enters the emit's `H` only when set, and no plan marker is needed, because a recorded plan holds
+  the entry as it was written and an entry without the key reads as before.
+- **The classes.** The classes of section 6 are the tracked columns at places `0` to `k - 1`, with weights
+  `w_i * (1 - s)`, and one more class at place `k`, the number of tracked columns, with weight `s`. With one
+  tracked column and no `reasons` the first class has weight 1 and `reasons` is not needed; with several columns
+  `reasons` gives `w_i` as before. The counts are `LRM(T, weights)`, keyed as section 6 keys them, with the same
+  `K_reason`: so the count of each class is exact and known at plan time, and `--jobs` and `--shard` rebuild the
+  same plan. A change of the class at place `k` draws nothing at `256 + c`, so no counter moves.
+- **What an untracked change keeps.** Every column. Only the validity window moves: the new version starts where
+  the chain says and the previous one ends there. Carried columns are not redrawn. Section 8 reads them as
+  the same on every version, a redraw would break a column drawn `given` another and a link on it, columns that
+  are constant per entity in the data (a sign-up date, a country) would change, and no statistic says which carried
+  columns do change.
+- **`init`.** For exactly one tracked column, `init` writes the key when the profile counts fewer changes that move
+  the column than the history has. The history has `C = rows - entities` ordinary changes, less one forced
+  ending version for each entity that ends, which is no ordinary change: the number of entities the entry's `end`
+  ends by the generator's own count (`declared_ended` of its share of every entity), where that `end` names a
+  column, and none where it does not. Under an end marker those are the entities that begin on the marker plus
+  the changes into it, so an entity that begins on the marker counts. The generator ends only an entity with two
+  versions or more: where fewer have them than the share asks, it ends them all, its history has more changes than
+  `C`, and the column moves in more than `M` of them, though never in more than without the key. The profile
+  counts `M`, the sum of the published sizes of the groups of the column's `transitions`, less the cells into the
+  end marker's value. A column's `transitions` cover every change where it moves, those that move several columns
+  too (the profile links them as `several = M_a + M_b - k`), so `M` is the changes that move this column and
+  `reasons` is not read. `untracked` is `(C - M) / C`, exact, spelled as every share is. It is written only where `C - M` exceeds the
+  rounding the release declares, a rounding base and one for each count summed, as `init` reads a histogram against
+  the groups of its table elsewhere; and not at all when a group or a cell it needs is withheld, or `C` is 0 or less. Noisy counts are
+  read as published. The register gives the share as read from the profile and cites the column's transitions. The
+  `reasons` histogram stays unused, with the reason that the column's moves give the share of changes it makes
+  when the key is written. Several tracked columns are a follow-up.
+- **ADR 0027.** The `u` event of such a change takes `type.values["u"]`. See section 4 of ADR 0027.
+- **What does not move.** Nothing changes for an entry without the key, and a profile whose one tracked column
+  moves in as many changes as the history has (within the rounding) writes the entry it wrote before.
+
+## Amendment of 2026-11-28: an entity takes a version count its room fits, not the count of its rank
+
+Section 3 gives the version counts to the entities in the order of their room. The entity with the most room
+takes the most versions (the rank coupling), so a chain is compressed only where its drawn lengths overrun its
+horizon (the compression of section 4). That is a table cut at `until` in its strongest form, a count that follows the room
+exactly. A real table lies between: an entity's count is what its history drew, except that the cut at `until` stops
+a chain that would run past it. Under the rank coupling a table whose entities start across a long span and whose
+counts do not follow the start gave the entities that start first nearly all the long chains. The validity start's
+histogram over versions then leaned toward the early years, and the counts' rank correlation with the first start was
+close to -1 where the source's was close to 0.
+
+- **The rule: fit.** The multiset of counts is unchanged: the counted layout of `versions`, known at plan time, with
+  `c` the largest count. The first starts are drawn as section 4 draws them. Then:
+  1. **Capacity.** Each entity's capacity is the versions its own lengths fit before its limit. The limit is
+     `until`, or its parent's limit under `parent.lifetime` or a range on the validity columns.
+     - It is `1 + max { k <= c - 1 : d_0 + ... + d_(k-1) <= room - 1 - closing }`, where `room` is the limit less
+       the first start, and `closing` is 1 under `closeLast` and 0 otherwise. No `k` may qualify, and the capacity
+       is then 1.
+     - `d_j` is the length section 4 draws for version `j` at position 0 of its `change` path. An entity reads
+       lengths past its own count, and that moves no counter, since every version's length has its own position.
+  2. **Assignment.** The counts go out from the largest down. Count `k` goes to the entity with capacity `k` or more
+     that has no count yet and comes first in the permutation `permute/2(K_fit, E, ·)`. `K_fit` is the key of
+     `("sim", sim_id, "gen", exposeId, "versions", "fit")`.
+     - When no entity without a count has the capacity, the count goes to the one with the most capacity, a tie to
+       the earlier in the permutation. That chain is compressed as section 4 compresses it.
+     - The assignment uses exact integers and draws nothing past the permutation.
+  3. **The rest is unchanged.** Under `parent.lifetime` or a range the unit cap and pass of the amendment of
+     2026-11-24 then apply as before. The compression, the ends, the endings, the tracked changes, `reasons`,
+     `untracked` and the projections read the counts as they do now.
+- **The gate.** A plan made with this rule records `versionCounts: "fit"` in `plan.json`. The key is present only
+  when the plan holds a history with a `versions` shape, so every other plan keeps its bytes and its planDigest. A
+  recorded plan without it replays the rank coupling byte for byte, and any other value is refused (`FLX-2102`). The
+  bundle and its `H` do not change. The history's plan document says the same (`versionCounts` in its `history`
+  member, only for a shaped history of the fit), so every cache that is keyed by a plan's digest holds the rule.
+- **The kernel.** A history needs kernel `0.2.0`, and kernel `0.1.0` refuses it before any count is assigned, so no
+  plan made under `0.1.0` records the marker.
+- **What it keeps.**
+  - The versions histogram class for class.
+  - The first starts.
+  - The lengths, which each entity still draws.
+  - A count's relation to the first start, as the cut at `until` makes it: about none where chains are short against
+    the span, and close to the source's where the cut binds.
+  - Chains are compressed less often than under the rank coupling, since a count goes where it fits.
+- **`init`.** It changes nothing: the histogram properties of the validity start, the validity end and `activation`
+  are written as before, and the fit makes them hold where the counts do not follow the start.
+- **What it costs.**
+  - Every new plan of a history with a shape writes new bytes: its golden files are re-pinned, and new vectors pin
+    the rule.
+  - The plan reads, for each entity, only as far as its room can fit, and orders the entities once.
+    - No length is below the shortest the `length` bins give, so an entity fits at most its room less one (and one
+      more under `closeLast`) over that length, and never more than `c - 1`. It reads no further, and it stops once
+      a length takes it past its room.
+    - The lengths are read in blocks over the entities still inside their room, each block twice as long as the one
+      before, up to `1 << 13` lengths, and in pieces of at most that many. So what is held at once is bounded whatever
+      `c` is, and an entity reads at most about twice the lengths it fits, and one more. A length is held at one unit
+      past the room left, and a block is never longer than such lengths can be summed over in 64-bit integers, so
+      every sum is exact even for a TIMESTAMP room of thousands of years.
+    - Before, every entity read `c - 1` lengths, so a shape with one long count made every entity pay for it: at
+      20,000 entities and 200,000 rows with a level of 100,000 versions (`c` = 90,001, TIMESTAMP, lengths of 30 to 90
+      days over three years) the plan took 255 s against 0.10 s under the rank coupling.
+    - **The budget.** The capacities read at most `W = E * min(c - 1, (until - timeBounds.start - 1 - z) // m)`
+      lengths, `m` being the shortest length: `until - timeBounds.start` is the widest room the declared values allow,
+      and a block never runs past the furthest reach of an entity still reading. So `W` is known before any start or
+      length is drawn. When it is above `min(max(2^24, 512 * N), 2^30)`, the counts are not fitted: they are dealt by
+      rank, as a plan without `versionCounts` deals them, and `plan` and `init` say so in a note. The history's member of the
+      plan document says `versionCounts: "rank"`, so its generator digest differs from the fit's and from a plan
+      without `versionCounts`; `plan.json` keeps `versionCounts: "fit"`, the rule the plan was made under. The fit's
+      work stays in proportion to the rows it lays out, never above the ceiling of `2^30` lengths whatever `N` is, and
+      no plan is refused for it.
+    - **Why 512.** A million entities whose ten-year rooms reach the largest count of 521 with lengths of one to
+      fourteen days have `W = 520 * E`; they stay on the fit while `N` is above about `1.02 * E`, that is while they
+      hold more than about 1.02 versions an entity on average. The capacities of 100,000 of them take 6 to 9 s. A
+      crafted shape, 20,000 entities and 200,000 rows with one long level (`c` = 90,001) on a TIMESTAMP chain, with
+      versions of one or two days back to 1900, has `W` = 920,380,000 against a budget of 102,400,000 and is dealt by
+      rank, in 0.05 s. The same shape over three years with versions of 30 to 90 days has `W` = 720,000 and stays on
+      the fit (0.21 s). A length costs about 174 ns to read for a DATE chain and 310 ns for a TIMESTAMP one, so at the
+      budget the fit costs at most about 89 to 159 microseconds for each version row, against about 7.4 for a whole
+      plan at a million entities: a smaller `k`, 32 or 64, would keep the fit near the plan's own cost and send more
+      long-tailed shapes to rank. The `2^24` floor allows about 3 s (DATE) or 5 s (TIMESTAMP) whatever the rows.
+      The `2^30` ceiling caps a crafted shape's fit at `2^30 * 174 ns`, about 3.1 min, for a DATE chain and at
+      `2^30 * 310 ns`, about 5.5 min, for a TIMESTAMP one, of one core, whatever `N` is. The million entities above
+      (`W` about 5.2e8) stay below it, so the ceiling moves none of them.
+    - **Not chosen: a refusal.** Refusing a history whose fit would read more than a fixed `2^28` lengths bounds the
+      work too, but a fixed bound refuses plans that 0.13.1 makes in seconds, such as a million entities with a tail
+      to 520 versions, and the rank coupling is always there to fall back to. `W` reads the whole window and the
+      shortest length, so a window back to 1900 or a length bin from one day sends shapes to rank whose real fit is
+      small. Dealing the counts in priority order, reading an entity only as far as the counts offered to it need, is
+      the later route to keep more such plans on the fit.
+  - A run with workers works the layout out once, in the process that starts them, and hands it to each worker, as
+    an association's pairing is. The layouts handed over are the ones the run's own plans' histories returned, each
+    under the whole key it was worked out under (the parents' lifetimes of a history that keeps to them included), so
+    a layout the process holds for another key is never what a worker is given. A run keeps up to 64 layouts and its
+    memos, layouts included, are cleared as it ends, so a long-lived process holds none between runs. What the plan
+    stage writes after the run reads the layout the run's result carries, so the layout is worked out once. A run at
+    a scale above 1 that refuses for too few child rows runs once more at scale 1, in the same process, to say
+    whether the scale is the cause; that run clears the memos as it ends too, but the first run has refused by then
+    and only raises, so none of its layouts is worked out again, and the refusal costs one run at scale 1. The
+    hand-over is a pickle of the counts (33 MB at a million entities); a memory-mapped counts array is the later
+    route for much larger entity counts.
+  - At a million entities (about three million rows) with one job, a plan takes about 9% less time than under the
+    rank coupling (22.3 s against 24.5 s) and about 3% more peak memory (1.84 GB against 1.78 GB, 58 MB); with 16
+    jobs it takes 12.0 s against 38.7 s and 1.56 GB against 1.54 GB. At 100,000 entities the same plan takes 3.05 s
+    against 3.41 s and 0.285 GB against 0.273 GB, a residual of 12 MB, which is inside the spread of the rank
+    coupling's own runs (0.261 to 0.276 GB). These are the medians of three runs each. The permutation is made in
+    numpy arrays (`permute2_ndarray`: the same rounds as `permute2_array`, split and joined in numpy), since its cost
+    was large only while its indexes and images were Python integers, a list of a million of each. `permute2_array`
+    returns the array's images as a list, so one implementation is pinned by the permutation vectors and by a test
+    against the form it replaced.
+  - Measured again once the fit kept to its budget, with the same bundle and the medians of three runs: at a million
+    entities a plan takes 20.3 s against 24.3 s under the rank coupling of engine 0.13.1, and peaks at 1.794 GB
+    against 1.782 GB, 12 MB more; at 100,000 entities it takes 2.82 s against 3.41 s and peaks at 0.279 GB against
+    0.262 GB, 17 MB more beside a spread of 16 MB in the rank coupling's own runs. On one engine the gap is larger:
+    the same plan dealt by rank peaks 153 MB below the fit at a million entities (1.666 GB against 1.819 GB) and
+    9 MB below at 100,000, and the engine's other changes since 0.13.1 lowered both deals by about as much. That
+    gap is not memory the plan holds:
+    - the fit's own step stays below the peak the run has reached by then, where the rank deal's rooms, a fraction
+      for each entity, take that peak about 70 MB higher;
+    - both deals reach their peak at the end of the run, while the rows are rendered to text, written and digested,
+      and there the traced peak (`tracemalloc`) of both is the same, 1.300 GB;
+    - turning off macOS's cache of freed large blocks (`MallocLargeCache=0`) lowers both peaks by about 155 MB and
+      leaves the gap at 153 MB.
+
+    So the gap is resident memory beyond what Python and numpy hold at that point. It was not traced to one
+    allocation, and it lies outside the fit's step, so no change there would remove it. These figures are from
+    macOS, with one job.
+  - Where the cut binds, the entities whose drawn lengths are shorter take the longer chains. A table cut at a
+    calendar date shows the same lean, so the closed lengths read a little shorter than the drawn ones.
+  - A source whose counts follow something other than the cut, such as a cohort that changes more often, is not
+    modelled, and `verify` reports it.
+- **Not chosen.**
+  - A coupling weight between the rank coupling and none, chosen per history against the start's histogram (the
+    Iman-Conover pattern). It needs a criterion that also scores lengths, or it matches the histogram by compressing
+    chains, and one weight cannot follow a table where the cut binds for some entities and not others.
+  - A permutation law weighted by the room (the PermAlgo pattern). It needs a coefficient no profile publishes.
+  - Counts that are the renewals each chain fits, as a recurrent-event simulator draws them. That drops the versions
+    histogram, which this ADR keeps class for class.
