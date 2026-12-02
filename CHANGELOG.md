@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.6.0 - 2026-12-02
+
+Specification 0.6.0
+([schema-diffs/diff-0.5.5-to-0.6.0.md](schema-diffs/diff-0.5.5-to-0.6.0.md)).
+Additive: a Simulation gains a clock and a clone, and the enforcement contract
+gains a budget window. Every FLUX document valid under 0.5.5 stays valid, and
+a request without a window is decided as before.
+
+- **schema**: `schema/flux-schema-0.6.0.json`, with the `fluxVersion` window
+  `["0.3.0", "0.4.0", "0.4.1", "0.5.0", "0.5.1", "0.5.2", "0.5.3", "0.5.4", "0.5.5", "0.6.0"]`;
+  `flux-schema-latest.json` aliases it, the UI hints regenerate as
+  `flux-ui-hints-0.6.0.json`, and `flux_spec.SCHEMA_VERSION` and the package
+  version are `0.6.0`.
+- **`spec.clock`**: `tick`, an ISO 8601 duration of whole days, hours,
+  minutes and seconds (`P1D`, `PT6H`, `P1DT12H`, `PT30M`, `PT45S`). A year,
+  month or week, a fraction, a sign, a bare `P` and a bare `T` are refused.
+- **`spec.clone`**: `streams` (emits, by `exposeId`), `window` (`P7D` when
+  absent), `open` (each parameter an author may change, keyed
+  `<exposeId>.<path>`, with `times`, `klPerDecision`, `klPerWindow` and `by`),
+  and `agentic`, the shape a document with `fidelity: agentic` may declare for
+  how a model is asked: `endpoint` (a literal loopback address and a port),
+  `budgetWindow`, and a `scenario`, `archetype` or `text` role, each naming one
+  of the document's `skills[]` and a cadence. `agentic` is absent unless
+  written and has no default.
+- **validator**: `clone.streams` entries are emits; each `open` key starts
+  with an emit's `exposeId` and a dot; each bound has one form (`times` that
+  hold `"1"`, or caps); `window`, each `every` and `budgetWindow` are whole
+  numbers of ticks; each role's `skill` is the name of one of `skills[]`; and
+  the calls the document schedules in a budget window can fit it. The count of
+  calls is a lower bound: a role's `by` groups come from data, so a role is
+  counted once per cadence, the refusal says "at least N calls", and a pass
+  never claims that a window fits.
+- **enforcement**: `schema/flux-enforcement-0.6.0.json` adds an optional
+  request `window` (`{"spent": n}`), the reason code `WINDOW_BUDGET_EXCEEDED`
+  as the last check, and `windowRemaining` on an allowed call that carried a
+  window. The policy's `tokenBudget` caps each window's total, and a skill's
+  budget still caps each call. `flux_spec.enforce` and `scripts/enforce.py`
+  implement it; the 37 vectors keep their results and 18 new ones cover the
+  window. The 0.5.0 contract file stays.
+- **example**: `examples/gym-membership-clone` carries a clock and a clone.
+- **tests**: the regression suite checks each form above that is accepted and
+  each that is refused, that 0.6.0 differs from 0.5.5 in its id, description,
+  window and the two new members alone, and that a pack made under 0.5.5
+  verifies.
 ## 0.5.5 - 2026-11-25
 
 Specification 0.5.5
