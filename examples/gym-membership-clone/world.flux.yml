@@ -1,0 +1,15 @@
+# One subject is one member of one gym. Markets are ISO 3166-1 alpha-2 country
+# codes.
+fluxVersion: "0.6.0"
+kind: World
+id: gym-members-world
+name: Gym Members
+metadata:
+  owner:
+    team: gym-insights
+spec:
+  seed: 11
+  population:
+    size: 4000
+    lifecycleMix: { trial: 0.15, active: 0.65, lapsing: 0.12, cancelled: 0.08 }
+    markets: [DE, CH]

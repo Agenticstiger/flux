@@ -1,0 +1,28 @@
+# The FLUID contract the clone streams rows for: one row per membership event.
+fluidVersion: "0.7.5"
+kind: DataProduct
+id: gym.gold.membership_events
+name: Membership Events
+metadata:
+  owner:
+    team: gym-insights
+exposes:
+  - exposeId: membership_events
+    kind: stream
+    contract:
+      schema:
+        - name: member_id
+          type: STRING
+          required: true
+        - name: occurred_at
+          type: TIMESTAMP
+          required: true
+        - name: plan
+          type: STRING
+        - name: region
+          type: STRING
+    binding:
+      platform: kafka
+      format: kafka_topic
+      location:
+        topic: gym.membership-events.v1
