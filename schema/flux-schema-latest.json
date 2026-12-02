@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://agenticstiger.github.io/flux/schema/flux-schema-0.5.5.json",
+  "$id": "https://agenticstiger.github.io/flux/schema/flux-schema-0.6.0.json",
   "title": "FLUX Document Schema",
-  "description": "Open standard JSON Schema for the FLUX v0.5.5 declarative specification. A FLUX document declares one of nineteen kinds; the discovery-side sibling of the FLUID data-product contract standard. Cross-document checks (reference resolution, weight sums, state membership, FLUID seam conformance) are enforced by the offline reference validator, not by this schema alone.",
+  "description": "Open standard JSON Schema for the FLUX v0.6.0 declarative specification. A FLUX document declares one of nineteen kinds; the discovery-side sibling of the FLUID data-product contract standard. Cross-document checks (reference resolution, weight sums, state membership, FLUID seam conformance) are enforced by the offline reference validator, not by this schema alone.",
   "type": "object",
   "required": [
     "fluxVersion",
@@ -25,7 +25,8 @@
         "0.5.2",
         "0.5.3",
         "0.5.4",
-        "0.5.5"
+        "0.5.5",
+        "0.6.0"
       ],
       "description": "The version of the FLUX specification this document targets. Each published schema file accepts the versions in its declared compatibility window."
     },
@@ -1428,8 +1429,257 @@
                   }
                 },
                 "description": "The FLUID contract handoff seam. The contract is referenced, never restated: what is proven in the twin is byte-for-byte the document that ships."
+              },
+              "clock": {
+                "type": "object",
+                "required": [
+                  "tick"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "tick": {
+                    "$ref": "#/$defs/tickDuration",
+                    "description": "The fixed length of one step of a running world. Tick k, from 1, covers (G + (k - 1) tick, G + k tick], where G is the instant at which the world's history ends. No value is drawn from the tick: the same world at PT1H and at P1D holds the same records."
+                  }
+                },
+                "description": "How often a world that runs past the end of its history moves. When spec.clone is present and clock is not, the tick is P1D."
+              },
+              "clone": {
+                "type": "object",
+                "required": [
+                  "streams"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "streams": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "The emits the clone streams, by exposeId; each is one of this Simulation's emits[] (validator-enforced)."
+                  },
+                  "window": {
+                    "$ref": "#/$defs/tickDuration",
+                    "description": "The length of a scoring window, a whole number of ticks. P7D when absent."
+                  },
+                  "open": {
+                    "type": "object",
+                    "minProperties": 1,
+                    "propertyNames": {
+                      "pattern": "^[^.\\s][^\\s]*\\.[^\\s]+$"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "times": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": {
+                            "$ref": "#/$defs/decimalString"
+                          },
+                          "description": "A closed range [low, high] of multipliers as decimal strings. It holds \"1\", low at or below high (validator-enforced)."
+                        },
+                        "klPerDecision": {
+                          "$ref": "#/$defs/decimalString",
+                          "description": "Cap in nats on the change one decision may make to a transition row."
+                        },
+                        "klPerWindow": {
+                          "$ref": "#/$defs/decimalString",
+                          "description": "Cap in nats on the change one scoring window may make. A rate, a hazard or a dwell may carry it beside times."
+                        },
+                        "by": {
+                          "type": "array",
+                          "minItems": 1,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "description": "The columns whose levels form this parameter's groups. Each names a declared column of the emit, checked by the validator when the emit's FLUID expose declares its columns."
+                        }
+                      },
+                      "description": "What any author, person or model, may change about one parameter while the clone runs: a multiplier range, or caps in nats, or a rate with both. An entry with neither form is refused (validator-enforced)."
+                    },
+                    "description": "Each parameter an author may change while the clone runs, keyed <exposeId>.<path>, where the path is the implementation's name for a parameter of that emit. A parameter not listed cannot change."
+                  },
+                  "agentic": {
+                    "type": "object",
+                    "required": [
+                      "endpoint",
+                      "budgetWindow"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "endpoint": {
+                        "type": "string",
+                        "pattern": "^http://(127\\.0\\.0\\.1|\\[::1\\]):(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$",
+                        "description": "http:// with a literal loopback address, 127.0.0.1 or [::1], and a port from 1 to 65535, with no path. A host name is refused, localhost included, so name resolution cannot move the endpoint off the machine."
+                      },
+                      "budgetWindow": {
+                        "$ref": "#/$defs/tickDuration",
+                        "description": "The window over which the calls' tokens are summed against agentPolicy.tokenBudget; a whole number of ticks (validator-enforced)."
+                      },
+                      "scenario": {
+                        "type": "object",
+                        "required": [
+                          "skill",
+                          "every"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "skill": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "The name of one of this document's top-level skills[] (validator-enforced)."
+                          },
+                          "every": {
+                            "$ref": "#/$defs/tickDuration",
+                            "description": "The cadence of the calls, a whole number of ticks (validator-enforced)."
+                          },
+                          "by": {
+                            "type": "array",
+                            "minItems": 1,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "description": "Columns whose levels form the groups this role works on. A group is one more call per cadence, and the number of groups comes from the data, so the offline window check counts the role once per cadence and never multiplies by groups: what it reports is a lower bound on the calls."
+                          },
+                          "notes": {
+                            "oneOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "$ref": "#/$defs/blobDescriptor"
+                              }
+                            ],
+                            "description": "Author text for the role: inline text, or a descriptor of a text/markdown blob in the bundle's content store. Either way the bundle's digest binds it."
+                          }
+                        },
+                        "description": "The scenario role: a skill that proposes a scenario. One scheduled skill role: the document's own skill, called on a cadence."
+                      },
+                      "archetype": {
+                        "type": "object",
+                        "required": [
+                          "skill",
+                          "every"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "skill": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "The name of one of this document's top-level skills[] (validator-enforced)."
+                          },
+                          "every": {
+                            "$ref": "#/$defs/tickDuration",
+                            "description": "The cadence of the calls, a whole number of ticks (validator-enforced)."
+                          },
+                          "by": {
+                            "type": "array",
+                            "minItems": 1,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "description": "Columns whose levels form the groups this role works on. A group is one more call per cadence, and the number of groups comes from the data, so the offline window check counts the role once per cadence and never multiplies by groups: what it reports is a lower bound on the calls."
+                          },
+                          "notes": {
+                            "oneOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "$ref": "#/$defs/blobDescriptor"
+                              }
+                            ],
+                            "description": "Author text for the role: inline text, or a descriptor of a text/markdown blob in the bundle's content store. Either way the bundle's digest binds it."
+                          }
+                        },
+                        "description": "The archetype role: a skill that proposes an archetype. One scheduled skill role: the document's own skill, called on a cadence."
+                      },
+                      "text": {
+                        "type": "object",
+                        "required": [
+                          "skill",
+                          "every"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "skill": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "The name of one of this document's top-level skills[] (validator-enforced)."
+                          },
+                          "every": {
+                            "$ref": "#/$defs/tickDuration",
+                            "description": "The cadence of the calls, a whole number of ticks (validator-enforced)."
+                          },
+                          "by": {
+                            "type": "array",
+                            "minItems": 1,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "description": "Columns whose levels form the groups this role works on. A group is one more call per cadence, and the number of groups comes from the data, so the offline window check counts the role once per cadence and never multiplies by groups: what it reports is a lower bound on the calls."
+                          },
+                          "notes": {
+                            "oneOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "$ref": "#/$defs/blobDescriptor"
+                              }
+                            ],
+                            "description": "Author text for the role: inline text, or a descriptor of a text/markdown blob in the bundle's content store. Either way the bundle's digest binds it."
+                          }
+                        },
+                        "description": "The text role: a skill that writes text. One scheduled skill role: the document's own skill, called on a cadence."
+                      }
+                    },
+                    "description": "The shape a document may declare for how a model is asked while a clone runs. It is absent unless written and has no default. Allowed only when spec.fidelity is agentic (schema-enforced). The offline check counts ceil(budgetWindow / every) calls for each role present and sums their per-call caps against agentPolicy.tokenBudget; a role's by groups add calls the document cannot count, so the result is a lower bound on the calls in a window, and a pass never claims that a window fits."
+                  }
+                },
+                "description": "The shape of a world that streams forward past the end of its history: which emits it streams, how long a scoring window is, what may change while it runs, and, only with fidelity agentic, how a model is asked."
               }
-            }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "clone"
+                  ],
+                  "properties": {
+                    "clone": {
+                      "required": [
+                        "agentic"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "fidelity"
+                  ],
+                  "properties": {
+                    "fidelity": {
+                      "const": "agentic"
+                    }
+                  }
+                }
+              }
+            ]
           }
         }
       }
@@ -1671,6 +1921,42 @@
       "type": "string",
       "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)*/[a-z0-9_.-]+$",
       "description": "RFC-07: model/measure into the bundle's bound semantic model (a Module binding the ossie-model port declaring config.measures). Existence is validator-enforced: 'revenue' means one governed thing per bundle."
+    },
+    "tickDuration": {
+      "type": "string",
+      "pattern": "^P(?=[0-9T])(?:[0-9]+D)?(?:T(?=[0-9])(?:[0-9]+H)?(?:[0-9]+M)?(?:[0-9]+S)?)?$",
+      "description": "An ISO 8601 duration of whole days, hours, minutes and seconds only, such as P1D, PT6H, P1DT12H, PT30M or PT45S. Years, months and weeks are refused because a tick is a fixed length of time, and so are fractions, signs, a bare P and a bare T."
+    },
+    "decimalString": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+      "description": "A non-negative decimal number written as a string, so no binary float rounds it: 0, 1, 0.05, 2."
+    },
+    "blobDescriptor": {
+      "type": "object",
+      "required": [
+        "mediaType",
+        "digest",
+        "size"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "mediaType": {
+          "const": "text/markdown",
+          "description": "The media type of the stored text."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "sha256 of the stored bytes."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Length of the stored bytes."
+        }
+      },
+      "description": "A blob in the bundle's content store, named by its media type, digest and size."
     }
   }
 }

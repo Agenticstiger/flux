@@ -1,0 +1,59 @@
+# A gym's membership world, run forward one day at a time after its history
+# ends. The `clone` block names the stream, the scoring window, what an author
+# may change while it runs, and the shape a document may declare for asking a
+# model for a scenario and for archetypes.
+fluxVersion: "0.6.0"
+kind: Simulation
+id: sim-gym-membership-clone
+name: Gym Membership Clone
+metadata:
+  owner:
+    team: gym-insights
+agentPolicy:
+  allowedModels: [local-sovereign-8b]
+  tokenBudget: 40000          # the most any one budget window may spend, in total
+  allowedUseCases: [synthetic-scenario, synthetic-archetype]
+  purposeLimitation: true
+skills:
+  - name: clone-scenario
+    skillRef: flux.skills.clone_scenario
+    purpose: synthetic-scenario
+    model: local-sovereign-8b
+    tokenBudget: 4000         # the most one call may spend
+  - name: clone-archetype
+    skillRef: flux.skills.clone_archetype
+    purpose: synthetic-archetype
+    model: local-sovereign-8b
+    tokenBudget: 2000
+spec:
+  worldRef: gym-members-world
+  fidelity: agentic
+  seed: 11
+  timeBounds:
+    start: "2026-01-01T00:00:00Z"
+    end: "2026-06-30T23:59:59Z"
+  emits:
+    - productRef: gym.gold.membership_events
+      exposeId: membership_events
+      fluidVersion: "0.7.5"
+  clock:
+    tick: P1D
+  clone:
+    streams: [membership_events]
+    window: P7D
+    open:
+      # a rate takes a closed range of multipliers that holds "1"
+      membership_events.cancellation.hazardPerYear: { times: ["0.5", "2"], by: [plan] }
+      # a transition row takes caps in nats
+      membership_events.transitions.plan: { klPerDecision: "0.05", klPerWindow: "2", by: [plan, region] }
+    agentic:
+      endpoint: http://127.0.0.1:8080
+      budgetWindow: P7D
+      scenario:
+        skill: clone-scenario
+        every: P7D
+        notes: A price rise for the basic plan in March.
+      archetype:
+        skill: clone-archetype
+        every: P1D
+        by: [plan, region]

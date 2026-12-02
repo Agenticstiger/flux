@@ -5,7 +5,7 @@ description: "A field-by-field reference for each of the nineteen FLUX kinds, ge
 # The Nineteen Kinds
 
 > Generated from
-> [`flux-schema-0.5.5.json`](https://agenticstiger.github.io/flux/schema/flux-schema-0.5.5.json)
+> [`flux-schema-0.6.0.json`](https://agenticstiger.github.io/flux/schema/flux-schema-0.6.0.json)
 > by `scripts/generate-kinds-doc.py` — do not edit by hand.
 
 Every kind shares the [common envelope](/flux/schema/anatomy#the-envelope);
@@ -253,6 +253,30 @@ same bundle — enforced by the [offline validator](/flux/schema/anatomy#the-off
 | `emits[].provenance` | `object` | no | minProperties 1 | RFC-06: cryptographic binding of the seam crossing |
 | `emits[].provenance.contractDigest` | `string` | no |  | Canonical-JSON sha256 of the referenced FLUID document |
 | `emits[].provenance.outputDigest` | `string` | no |  | Digest of the run output attested by the engine at emit time |
+| `clock` | `object` | no |  | How often a world that runs past the end of its history moves |
+| `clock.tick` | `tickDuration` | **yes** |  | The fixed length of one step of a running world |
+| `clone` | `object` | no |  | The shape of a world that streams forward past the end of its history: which emits it streams, how long a scoring window is, what may change while it runs, and, only with fidelity agentic, how a model is asked |
+| `clone.streams` | array of `string` | **yes** | minItems 1; unique | The emits the clone streams, by exposeId; each is one of this Simulation's emits[] (validator-enforced) |
+| `clone.window` | `tickDuration` | no |  | The length of a scoring window, a whole number of ticks |
+| `clone.open` | `object` | no | minProperties 1 | Each parameter an author may change while the clone runs, keyed <exposeId>.<path>, where the path is the implementation's name for a parameter of that emit |
+| `clone.agentic` | `object` | no |  | The shape a document may declare for how a model is asked while a clone runs |
+| `clone.agentic.endpoint` | `string` | **yes** |  | http:// with a literal loopback address, 127.0.0.1 or [::1], and a port from 1 to 65535, with no path |
+| `clone.agentic.budgetWindow` | `tickDuration` | **yes** |  | The window over which the calls' tokens are summed against agentPolicy.tokenBudget; a whole number of ticks (validator-enforced) |
+| `clone.agentic.scenario` | `object` | no |  | The scenario role: a skill that proposes a scenario |
+| `clone.agentic.scenario.skill` | `string` | **yes** | minLength 1 | The name of one of this document's top-level skills[] (validator-enforced) |
+| `clone.agentic.scenario.every` | `tickDuration` | **yes** |  | The cadence of the calls, a whole number of ticks (validator-enforced) |
+| `clone.agentic.scenario.by` | array of `string` | no | minItems 1; unique | Columns whose levels form the groups this role works on |
+| `clone.agentic.scenario.notes` | oneOf | no |  | Author text for the role: inline text, or a descriptor of a text/markdown blob in the bundle's content store |
+| `clone.agentic.archetype` | `object` | no |  | The archetype role: a skill that proposes an archetype |
+| `clone.agentic.archetype.skill` | `string` | **yes** | minLength 1 | The name of one of this document's top-level skills[] (validator-enforced) |
+| `clone.agentic.archetype.every` | `tickDuration` | **yes** |  | The cadence of the calls, a whole number of ticks (validator-enforced) |
+| `clone.agentic.archetype.by` | array of `string` | no | minItems 1; unique | Columns whose levels form the groups this role works on |
+| `clone.agentic.archetype.notes` | oneOf | no |  | Author text for the role: inline text, or a descriptor of a text/markdown blob in the bundle's content store |
+| `clone.agentic.text` | `object` | no |  | The text role: a skill that writes text |
+| `clone.agentic.text.skill` | `string` | **yes** | minLength 1 | The name of one of this document's top-level skills[] (validator-enforced) |
+| `clone.agentic.text.every` | `tickDuration` | **yes** |  | The cadence of the calls, a whole number of ticks (validator-enforced) |
+| `clone.agentic.text.by` | array of `string` | no | minItems 1; unique | Columns whose levels form the groups this role works on |
+| `clone.agentic.text.notes` | oneOf | no |  | Author text for the role: inline text, or a descriptor of a text/markdown blob in the bundle's content store |
 
 ### Module
 

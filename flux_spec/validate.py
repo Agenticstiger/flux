@@ -54,12 +54,17 @@ try:
 except ImportError:  # pragma: no cover
     sys.exit("validate.py requires: pip install jsonschema pyyaml rfc8785")
 
+from . import enforce
 from ._paths import REPO, schema_dir, vendor_fluid_dir, vendor_fluid_preview_dir
 
 FLUX_SCHEMA_PATH = schema_dir() / "flux-schema-latest.json"
 FLUID_VENDOR_DIR = vendor_fluid_dir()
 FLUID_PREVIEW_DIR = vendor_fluid_preview_dir()
 
+_DURATION = re.compile(r"P(?:([0-9]+)D)?(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+)S)?)?")
+_DECIMAL = re.compile(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?")
+_DEFAULT_TICK_SECONDS = 86400   # spec.clone without spec.clock ticks once a day (RFC-11)
+_DEFAULT_WINDOW_SECONDS = 7 * 86400   # clone.window when absent: P7D
 _FLUID_VERSION = re.compile(r"\d+\.\d+\.\d+")
 
 
@@ -815,6 +820,156 @@ class Bundle:
                 if sb and not sb <= budget:
                     self.err(doc_id, f"skills[{i}].tokenBudget {sb} exceeds agentPolicy.tokenBudget {budget}")
 
+    @staticmethod
+    def _seconds(text):
+        """A tick-grain ISO 8601 duration (days, hours, minutes, seconds) in seconds, or None when it is not
+        one or is zero. Read with `fullmatch`, so a trailing line break is no duration; 'P', 'PT' and 'P1DT'
+        match the pattern with nothing in them and are refused with the zero."""
+        if not isinstance(text, str):
+            return None
+        m = _DURATION.fullmatch(text)
+        if m is None or text.endswith("T") or not any(m.groups()) or any(len(g or "") > 18 for g in m.groups()):
+            return None   # past 18 digits a part is no length a clock can hold; int() of 4,301 digits raises
+        days, hours, minutes, seconds = (int(g or 0) for g in m.groups())
+        total = ((days * 24 + hours) * 60 + minutes) * 60 + seconds
+        return total or None
+
+    def _emit_columns(self, spec):
+        """Each emit's columns by exposeId, from its FLUID expose's `contract.schema[].name` (FLUID 0.7.3 to
+        0.7.7 declare them there), or None for an emit whose product or expose does not resolve, or whose
+        expose declares no columns: `check_fluid_seam` refuses the first two, and the third leaves nothing
+        to check a `by` against."""
+        columns = {}
+        for emit in spec.get("emits", []):
+            if not isinstance(emit, dict):
+                continue
+            entry = self.fluid_docs.get(emit.get("productRef"))
+            exposes = entry[1].get("exposes") if entry is not None else None
+            expose = next((e for e in exposes if isinstance(e, dict) and e.get("exposeId") == emit.get("exposeId")), None) \
+                if isinstance(exposes, list) else None
+            contract = expose.get("contract") if isinstance(expose, dict) else None
+            schema = contract.get("schema") if isinstance(contract, dict) else None
+            names = {c.get("name") for c in schema if isinstance(c, dict) and isinstance(c.get("name"), str)} \
+                if isinstance(schema, list) else set()
+            columns[emit.get("exposeId")] = names or None
+        return columns
+
+    def _check_by(self, doc_id, where, by, known):
+        """Refuse each `by` entry that is not a declared column; with no column list to read, say nothing."""
+        if known is None:
+            return
+        for i, name in enumerate(by):
+            if name not in known:
+                self.err(doc_id, f"{where}[{i}] '{name}' is not a column the emit's FLUID expose declares (has: {sorted(known)})")
+
+    def check_clone(self):
+        """RFC-11: a Simulation's `clock` and `clone` members, checked against the rest of the document.
+
+        The count of scheduled calls is a lower bound, never a total. A role's `by` names columns whose levels
+        form groups, and each group is one more call per cadence, but the number of groups comes from the data
+        a clone runs on and no document states it. A role is therefore counted once per cadence whatever its
+        `by` says, so a pass here never claims that a window fits: it claims only that the calls it can count
+        do not already overflow it.
+        """
+        for doc_id, doc in self.flux_docs.items():
+            spec = doc.get("spec", {})
+            if doc.get("kind") != "Simulation" or ("clock" not in spec and "clone" not in spec):
+                continue
+            tick = _DEFAULT_TICK_SECONDS
+            if "clock" in spec:
+                tick = self._seconds(spec["clock"]["tick"])
+                if tick is None:
+                    self.err(doc_id, f"spec.clock.tick '{spec['clock']['tick']}' is not a fixed length of whole days, hours, minutes and seconds greater than zero")
+            clone = spec.get("clone")
+            if clone is None:
+                continue
+
+            def whole_ticks(where, text):
+                """The length of `text` in seconds, refusing one that is not a whole number of ticks."""
+                seconds = self._seconds(text)
+                if seconds is None:
+                    self.err(doc_id, f"{where} '{text}' is not a fixed length of whole days, hours, minutes and seconds greater than zero")
+                elif tick is not None and seconds % tick:
+                    self.err(doc_id, f"{where} '{text}' is not a whole number of ticks (tick is {spec.get('clock', {}).get('tick', 'P1D')})")
+                return seconds
+
+            emit_ids = [e.get("exposeId") for e in spec.get("emits", [])]
+            columns = self._emit_columns(spec)
+            for i, stream in enumerate(clone["streams"]):
+                if stream not in emit_ids:
+                    self.err(doc_id, f"spec.clone.streams[{i}] '{stream}' is not an exposeId of spec.emits[] (has: {emit_ids})")
+
+            if "window" in clone:
+                whole_ticks("spec.clone.window", clone["window"])
+            elif tick is not None and _DEFAULT_WINDOW_SECONDS % tick:
+                self.err(doc_id, f"spec.clone.window is absent, so it is P7D, which is not a whole number of ticks (tick is {spec.get('clock', {}).get('tick', 'P1D')})")
+
+            for key, bound in clone.get("open", {}).items():
+                where = f"spec.clone.open['{key}']"
+                if not re.fullmatch(r"[^.\s][^\s]*\.[^\s]+", key):
+                    self.err(doc_id, f"{where}: an open key is an exposeId and a path joined by dots, with no white space")
+                if not any(isinstance(e, str) and key.startswith(e + ".") for e in emit_ids):
+                    self.err(doc_id, f"{where}: the key does not start with the exposeId of an emit of spec.emits[] and a dot (has: {emit_ids})")
+                times = [_DECIMAL.fullmatch(x) and Decimal(x) for x in bound.get("times", [])]
+                if "times" in bound:
+                    if None in times or not times[0] <= 1 <= times[1]:
+                        self.err(doc_id, f"{where}.times {bound['times']} must be a range of decimals, low to high, that holds \"1\"")
+                    if "klPerDecision" in bound:
+                        self.err(doc_id, f"{where}: klPerDecision cannot accompany times; a rate, a hazard or a dwell takes times, and may add klPerWindow")
+                elif "klPerDecision" not in bound and "klPerWindow" not in bound:
+                    self.err(doc_id, f"{where} has neither times nor a cap (klPerDecision, klPerWindow)")
+                for cap in ("klPerDecision", "klPerWindow"):
+                    if cap in bound and not _DECIMAL.fullmatch(bound[cap]):
+                        self.err(doc_id, f"{where}.{cap} '{bound[cap]}' is not a decimal at or above zero")
+                emit = max((e for e in emit_ids if isinstance(e, str) and key.startswith(e + ".")), key=len, default=None)
+                self._check_by(doc_id, f"{where}.by", bound.get("by", []), columns.get(emit))
+
+            agentic = clone.get("agentic")
+            if agentic is None:
+                continue
+            if spec.get("fidelity", "deterministic") != "agentic":
+                self.err(doc_id, "spec.clone.agentic is allowed only when spec.fidelity is agentic")
+            if not re.fullmatch(r"http://(?:127\.0\.0\.1|\[::1\]):[1-9][0-9]{0,4}", agentic["endpoint"]) or int(agentic["endpoint"].rsplit(":", 1)[1]) > 65535:
+                self.err(doc_id, f"spec.clone.agentic.endpoint '{agentic['endpoint']}' is not http:// with a literal loopback address (127.0.0.1 or [::1]) and a port")
+            budget_window = whole_ticks("spec.clone.agentic.budgetWindow", agentic["budgetWindow"])
+            policy = doc.get("agentPolicy")
+            bindings = {s.get("name"): s for s in doc.get("skills", []) or [] if isinstance(s, dict)}
+            calls_total, caps_total, parts = 0, 0, []
+            for role in ("scenario", "archetype", "text"):
+                block = agentic.get(role)
+                if block is None:
+                    continue
+                where = f"spec.clone.agentic.{role}"
+                every = whole_ticks(f"{where}.every", block["every"])
+                notes = block.get("notes")
+                if isinstance(notes, dict) and not re.fullmatch(r"sha256:[0-9a-f]{64}", str(notes.get("digest"))):
+                    self.err(doc_id, f"{where}.notes.digest is not sha256: and 64 lowercase hex digits")
+                streamed = [columns.get(s) for s in clone["streams"]]
+                self._check_by(doc_id, f"{where}.by", block.get("by", []),
+                               None if None in streamed else set().union(*streamed))
+                skill = bindings.get(block["skill"])
+                if skill is None:
+                    self.err(doc_id, f"{where}.skill '{block['skill']}' is not the name of any skills[] entry (has: {sorted(n for n in bindings if isinstance(n, str))})")
+                if every is None or budget_window is None or skill is None or not isinstance(policy, dict):
+                    continue
+                cap = enforce.effective_budget(policy, skill)
+                if cap is None:
+                    continue
+                calls = -(-budget_window // every)   # ceil, in integers
+                calls_total += calls
+                caps_total += calls * cap
+                parts.append(f"{role} {calls} x {cap}")
+            if not isinstance(policy, dict):
+                self.err(doc_id, "spec.clone.agentic needs the document's agentPolicy, whose tokenBudget caps each budgetWindow")
+                continue
+            policy_budget = enforce.as_int(policy.get("tokenBudget"))
+            if policy_budget is None:
+                continue   # check_agent_policy refuses a policy without an integer tokenBudget
+            if parts and caps_total > policy_budget:
+                self.err(doc_id, f"spec.clone.agentic: at least {calls_total} calls fall in each budgetWindow ({'; '.join(parts)}), "
+                                 f"and their per-call caps sum to at least {caps_total} tokens, above agentPolicy.tokenBudget "
+                                 f"{policy['tokenBudget']}; a role's `by` groups add calls this count cannot see")
+
     def check_fluid_documents(self):
         """Every .fluid.yml in the bundle must be valid FLUID — referenced or not."""
         previews = set(self._preview_fluid_versions())
@@ -947,7 +1102,7 @@ class Bundle:
         if not self.flux_docs and not self.errors:
             self.err(str(self.dir), "bundle contains no .flux.yml documents")
         for check in (self.check_refs, self.check_sums_and_sets, self.check_traits, self.check_supply_chain,
-                      self.check_semantics, self.check_agent_policy, self.check_fluid_documents, self.check_fluid_seam):
+                      self.check_semantics, self.check_agent_policy, self.check_clone, self.check_fluid_documents, self.check_fluid_seam):
             self._guarded(check)
         return self.errors
 

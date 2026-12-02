@@ -1,8 +1,8 @@
 {
-  "vectorsVersion": "0.5.0",
-  "contract": "https://agenticstiger.github.io/flux/schema/flux-enforcement-0.5.0.json",
+  "vectorsVersion": "0.6.0",
+  "contract": "https://agenticstiger.github.io/flux/schema/flux-enforcement-0.6.0.json",
   "canonicalisation": "RFC 8785 (JSON Canonicalization Scheme) - policyDigest is sha256 over the JCS form of the document's agentPolicy",
-  "description": "RFC-04 conformance vectors. A conformant gate reproduces every allow, reasonCode AND policyDigest below. Check order is normative: INVALID_POLICY, INVALID_REQUEST, MODEL_NOT_ALLOWED, USE_CASE_DENIED, USE_CASE_NOT_ALLOWED, PURPOSE_REQUIRED, TOKEN_BUDGET_EXCEEDED - first failure wins. Identifiers are NFC-normalised and stripped before comparison; matching is case-sensitive. Integers follow JSON semantics (200000.0 is the integer 200000); booleans are never integers.",
+  "description": "RFC-04 conformance vectors. A conformant gate reproduces every allow, reasonCode AND policyDigest below. Check order is normative: INVALID_POLICY, INVALID_REQUEST, MODEL_NOT_ALLOWED, USE_CASE_DENIED, USE_CASE_NOT_ALLOWED, PURPOSE_REQUIRED, TOKEN_BUDGET_EXCEEDED, WINDOW_BUDGET_EXCEEDED - first failure wins. Identifiers are NFC-normalised and stripped before comparison; matching is case-sensitive. Integers follow JSON semantics (200000.0 is the integer 200000); booleans are never integers.",
   "vectors": [
     {
       "name": "allow: fully compliant call",
@@ -954,6 +954,435 @@
         "effectiveBudget": 1000
       },
       "note": "raw UTF-8 (not backslash-u), 1000.0 == 1000, key order irrelevant"
+    },
+    {
+      "name": "window: an allowed call reports what is left of the window",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 600,
+        "window": {
+          "spent": 3400
+        }
+      },
+      "expect": {
+        "allow": true,
+        "reasonCode": "ALLOWED",
+        "policyDigest": "sha256:65cc289f61d8379d34488cec2d26a4e6e4fbc81358c3e889214074ca5bcdf0e9",
+        "effectiveBudget": 10000,
+        "windowRemaining": 6000
+      }
+    },
+    {
+      "name": "window: spent plus tokens at exactly the policy budget is allowed",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 600,
+        "window": {
+          "spent": 9400
+        }
+      },
+      "expect": {
+        "allow": true,
+        "reasonCode": "ALLOWED",
+        "policyDigest": "sha256:65cc289f61d8379d34488cec2d26a4e6e4fbc81358c3e889214074ca5bcdf0e9",
+        "effectiveBudget": 10000,
+        "windowRemaining": 0
+      }
+    },
+    {
+      "name": "window: spent plus tokens one above the policy budget is denied",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 601,
+        "window": {
+          "spent": 9400
+        }
+      },
+      "expect": {
+        "allow": false,
+        "reasonCode": "WINDOW_BUDGET_EXCEEDED",
+        "policyDigest": "sha256:65cc289f61d8379d34488cec2d26a4e6e4fbc81358c3e889214074ca5bcdf0e9",
+        "effectiveBudget": 10000
+      }
+    },
+    {
+      "name": "window: a window that is already spent denies the smallest call",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 1,
+        "window": {
+          "spent": 10000
+        }
+      },
+      "expect": {
+        "allow": false,
+        "reasonCode": "WINDOW_BUDGET_EXCEEDED",
+        "policyDigest": "sha256:65cc289f61d8379d34488cec2d26a4e6e4fbc81358c3e889214074ca5bcdf0e9",
+        "effectiveBudget": 10000
+      }
+    },
+    {
+      "name": "window: a call of zero tokens at a full window is allowed",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 0,
+        "window": {
+          "spent": 10000
+        }
+      },
+      "expect": {
+        "allow": true,
+        "reasonCode": "ALLOWED",
+        "policyDigest": "sha256:65cc289f61d8379d34488cec2d26a4e6e4fbc81358c3e889214074ca5bcdf0e9",
+        "effectiveBudget": 10000,
+        "windowRemaining": 0
+      }
+    },
+    {
+      "name": "window: a skill still caps each call while the policy caps the window",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "skill": {
+        "name": "clone-scenario",
+        "tokenBudget": 500
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 500,
+        "window": {
+          "spent": 9000
+        }
+      },
+      "expect": {
+        "allow": true,
+        "reasonCode": "ALLOWED",
+        "policyDigest": "sha256:65cc289f61d8379d34488cec2d26a4e6e4fbc81358c3e889214074ca5bcdf0e9",
+        "effectiveBudget": 500,
+        "windowRemaining": 500
+      },
+      "note": "the call is within the skill's 500 and within what is left of the policy's 10000 window"
+    },
+    {
+      "name": "window: a call above the skill's cap is denied by the call check first",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "skill": {
+        "name": "clone-scenario",
+        "tokenBudget": 500
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 501,
+        "window": {
+          "spent": 0
+        }
+      },
+      "expect": {
+        "allow": false,
+        "reasonCode": "TOKEN_BUDGET_EXCEEDED",
+        "policyDigest": "sha256:65cc289f61d8379d34488cec2d26a4e6e4fbc81358c3e889214074ca5bcdf0e9",
+        "effectiveBudget": 500
+      },
+      "note": "a window that would allow the call does not widen a skill's per-call cap"
+    },
+    {
+      "name": "window: the window's total is the policy's, not the skill's",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "skill": {
+        "name": "clone-scenario",
+        "tokenBudget": 500
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 500,
+        "window": {
+          "spent": 9600
+        }
+      },
+      "expect": {
+        "allow": false,
+        "reasonCode": "WINDOW_BUDGET_EXCEEDED",
+        "policyDigest": "sha256:65cc289f61d8379d34488cec2d26a4e6e4fbc81358c3e889214074ca5bcdf0e9",
+        "effectiveBudget": 500
+      },
+      "note": "500 is within the skill's cap, and 9600 + 500 is above the policy's 10000"
+    },
+    {
+      "name": "window: the call check wins when both budgets are exceeded",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 10001,
+        "window": {
+          "spent": 10000
+        }
+      },
+      "expect": {
+        "allow": false,
+        "reasonCode": "TOKEN_BUDGET_EXCEEDED",
+        "policyDigest": "sha256:65cc289f61d8379d34488cec2d26a4e6e4fbc81358c3e889214074ca5bcdf0e9",
+        "effectiveBudget": 10000
+      },
+      "note": "TOKEN_BUDGET_EXCEEDED precedes WINDOW_BUDGET_EXCEEDED in the normative order"
+    },
+    {
+      "name": "window: malformed, negative spent",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 10,
+        "window": {
+          "spent": -1
+        }
+      },
+      "expect": {
+        "allow": false,
+        "reasonCode": "INVALID_REQUEST"
+      }
+    },
+    {
+      "name": "window: malformed, fractional spent",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 10,
+        "window": {
+          "spent": 1.5
+        }
+      },
+      "expect": {
+        "allow": false,
+        "reasonCode": "INVALID_REQUEST"
+      }
+    },
+    {
+      "name": "window: malformed, boolean spent",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 10,
+        "window": {
+          "spent": true
+        }
+      },
+      "expect": {
+        "allow": false,
+        "reasonCode": "INVALID_REQUEST"
+      }
+    },
+    {
+      "name": "window: malformed, string spent",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 10,
+        "window": {
+          "spent": "10"
+        }
+      },
+      "expect": {
+        "allow": false,
+        "reasonCode": "INVALID_REQUEST"
+      }
+    },
+    {
+      "name": "window: malformed, an extra member",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 10,
+        "window": {
+          "spent": 1,
+          "max": 5
+        }
+      },
+      "expect": {
+        "allow": false,
+        "reasonCode": "INVALID_REQUEST"
+      }
+    },
+    {
+      "name": "window: malformed, spent at 2^53",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 10,
+        "window": {
+          "spent": 9007199254740992
+        }
+      },
+      "expect": {
+        "allow": false,
+        "reasonCode": "INVALID_REQUEST"
+      }
+    },
+    {
+      "name": "window: malformed, no spent",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 10,
+        "window": {}
+      },
+      "expect": {
+        "allow": false,
+        "reasonCode": "INVALID_REQUEST"
+      }
+    },
+    {
+      "name": "window: malformed, a window that is not an object",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 10,
+        "window": 5
+      },
+      "expect": {
+        "allow": false,
+        "reasonCode": "INVALID_REQUEST"
+      }
+    },
+    {
+      "name": "window: malformed, a window that is null",
+      "policy": {
+        "allowedModels": [
+          "local-sovereign-8b"
+        ],
+        "tokenBudget": 10000,
+        "purposeLimitation": false
+      },
+      "request": {
+        "model": "local-sovereign-8b",
+        "useCase": "synthetic-scenario",
+        "tokens": 10,
+        "window": null
+      },
+      "expect": {
+        "allow": false,
+        "reasonCode": "INVALID_REQUEST"
+      }
     }
   ]
 }

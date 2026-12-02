@@ -19,6 +19,10 @@ Checks run in a fixed, normative order and the first failure wins:
   4. USE_CASE_NOT_ALLOWED    allowedUseCases declared and use case absent
   5. PURPOSE_REQUIRED        purposeLimitation on (default true) and no purpose
   6. TOKEN_BUDGET_EXCEEDED   tokens above the effective budget
+  7. WINDOW_BUDGET_EXCEEDED  a request that carries `window` (the tokens already spent in the
+                             current budget window): window.spent + tokens above the policy's
+                             tokenBudget. The policy's, not the effective one: a skill's budget
+                             still caps each call, and the policy's caps each window's total
 
 Three properties make this contract portable rather than merely implementable:
 
@@ -96,6 +100,7 @@ REASONS = {
     "USE_CASE_NOT_ALLOWED": "use case {useCase!r} is not in agentPolicy.allowedUseCases",
     "PURPOSE_REQUIRED": "agentPolicy.purposeLimitation requires a purpose on every call",
     "TOKEN_BUDGET_EXCEEDED": "requested {tokens} tokens, effective budget is {budget}",
+    "WINDOW_BUDGET_EXCEEDED": "{spent} tokens already spent in this window and {tokens} requested exceed the policy budget of {policy_budget}",
 }
 
 
@@ -231,6 +236,17 @@ def request_problem(request) -> str | None:
         return f"tokens exceeds the JSON-safe integer domain ({MAX_SAFE_INTEGER})"
     if "purpose" in request and not isinstance(request["purpose"], str):
         return "purpose, when present, must be a string"
+    if "window" in request:
+        window = request["window"]
+        if not isinstance(window, dict) or set(window) != {"spent"}:
+            return "window, when present, must be an object with exactly one member, spent"
+        spent = as_int(window["spent"])
+        if spent is None:
+            return "window.spent must be an integer"
+        if spent < 0:
+            return "window.spent must not be negative"
+        if spent > MAX_SAFE_INTEGER:
+            return f"window.spent exceeds the JSON-safe integer domain ({MAX_SAFE_INTEGER})"
     return None
 
 
@@ -275,7 +291,7 @@ def _policy_digest_of(policy) -> str:
     return policy_digest({})
 
 
-def _decision(allow, code, policy, request, skill=None, budget=None, **fmt):
+def _decision(allow, code, policy, request, skill=None, budget=None, window_remaining=None, **fmt):
     fields = {**(request if isinstance(request, dict) else {}), "budget": budget, **fmt}
     decision = {
         "allow": allow,
@@ -286,6 +302,8 @@ def _decision(allow, code, policy, request, skill=None, budget=None, **fmt):
     }
     if budget is not None:
         decision["effectiveBudget"] = budget
+    if window_remaining is not None:
+        decision["windowRemaining"] = window_remaining
     if isinstance(skill, dict) and isinstance(skill.get("name"), str):
         decision["skillRef"] = skill["name"]
     return decision
@@ -325,7 +343,16 @@ def decide(policy: dict, request: dict, skill: dict | None = None) -> dict:
     if as_int(request["tokens"]) > budget:
         return _decision(False, "TOKEN_BUDGET_EXCEEDED", policy, request, skill, budget=budget)
 
-    return _decision(True, "ALLOWED", policy, request, skill, budget=budget)
+    window = request.get("window")
+    if window is None:
+        return _decision(True, "ALLOWED", policy, request, skill, budget=budget)
+
+    spent, tokens, policy_budget = as_int(window["spent"]), as_int(request["tokens"]), as_int(policy["tokenBudget"])
+    if spent + tokens > policy_budget:
+        return _decision(False, "WINDOW_BUDGET_EXCEEDED", policy, request, skill, budget=budget,
+                         spent=spent, tokens=tokens, policy_budget=policy_budget)
+    return _decision(True, "ALLOWED", policy, request, skill, budget=budget,
+                     window_remaining=policy_budget - (spent + tokens))
 
 
 def run_vectors(path: Path, gate=decide, label: str = "reference gate") -> tuple[int, list[str]]:
@@ -350,6 +377,8 @@ def run_vectors(path: Path, gate=decide, label: str = "reference gate") -> tuple
             messages.append(f"{v['name']}: policyDigest mismatch — expected {expect['policyDigest']}, got {decision.get('policyDigest')}")
         if "effectiveBudget" in expect and decision.get("effectiveBudget") != expect["effectiveBudget"]:
             messages.append(f"{v['name']}: effectiveBudget mismatch — expected {expect['effectiveBudget']}, got {decision.get('effectiveBudget')}")
+        if "windowRemaining" in expect and decision.get("windowRemaining") != expect["windowRemaining"]:
+            messages.append(f"{v['name']}: windowRemaining mismatch, expected {expect['windowRemaining']}, got {decision.get('windowRemaining')}")
     return len(messages), messages
 
 

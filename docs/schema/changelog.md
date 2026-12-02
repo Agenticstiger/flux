@@ -6,6 +6,39 @@ description: "A human-written diff for each released pair of FLUX schema version
 
 One human-written diff per released version pair. The regression suite pins every behavioral change.
 
+## 0.5.5 → 0.6.0
+
+**Additive: a Simulation gains `spec.clock` and `spec.clone`, and the
+enforcement contract gains a budget window.** Every FLUX document that
+validated under 0.5.5 validates under 0.6.0 (regression-asserted), and a
+request without a window is decided as before.
+
+- `spec.clock.tick` is an ISO 8601 duration of whole days, hours, minutes and
+  seconds. A year, month or week, a fraction, a sign, a bare `P` and a bare `T`
+  are refused.
+- `spec.clone` takes `streams`, `window`, `open` and `agentic`. `streams` names
+  emits by `exposeId`. `open` keys each parameter an author may change as
+  `<exposeId>.<path>` and bounds it with `times` (a range of multipliers that
+  holds `"1"`), caps in nats (`klPerDecision`, `klPerWindow`) or a rate's
+  `times` with `klPerWindow`. `agentic` is the shape a document with
+  `fidelity: agentic` may declare for how a model is asked (`endpoint`,
+  `budgetWindow`, and a `scenario`, `archetype` or `text` role). It is absent
+  unless written and has no default.
+- The validator checks that streams are emits, that open keys and bounds are
+  well formed, that `window`, each `every` and `budgetWindow` are whole numbers
+  of ticks, that each role's `skill` names one of `skills[]`, and that the
+  scheduled calls can fit a budget window. The count of calls is a lower bound:
+  a role's `by` groups come from data, so the refusal says "at least N calls"
+  and a pass never claims that a window fits.
+- Enforcement contract 0.6.0 adds an optional `window` to an enforcement request, the
+  reason code `WINDOW_BUDGET_EXCEEDED` as the last check, and `windowRemaining`
+  on an allowed call. `flux-enforcement-0.5.0.json` stays.
+- `fluxVersion` enum widens to
+  `["0.3.0", "0.4.0", "0.4.1", "0.5.0", "0.5.1", "0.5.2", "0.5.3", "0.5.4", "0.5.5", "0.6.0"]`.
+- `$id` → `flux-schema-0.6.0.json`; `flux-schema-latest.json` aliases 0.6.0;
+  UI hints regenerate as `flux-ui-hints-0.6.0.json`. The bundle manifest keeps
+  its 0.5.0 file.
+
 ## 0.5.4 → 0.5.5
 
 **The FLUX schema only widens its window; the FLUID 0.7.7 preview moves to a

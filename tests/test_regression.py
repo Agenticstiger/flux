@@ -887,6 +887,290 @@ def check_the_window_widens_in_0_5_5() -> list[str]:
     return failures
 
 
+# --- 0.6.0: a clock, a living clone and a budget window ------------------------
+
+CLONE_EXAMPLE = REPO / "examples" / "gym-membership-clone"
+envelope_060 = functools.partial(envelope, flux_version="0.6.0")
+EMIT = {"productRef": "p", "exposeId": "membership_events", "fluidVersion": "0.7.5"}
+BLOB = {"mediaType": "text/markdown", "digest": "sha256:" + "ab12" * 16, "size": 120}
+
+
+def _clone_sim(*, clone=None, clock=None, fidelity=None):
+    """A 0.6.0 Simulation holding a `clone` (and a `clock`), for the schema to read."""
+    spec = {"worldRef": "w", "emits": [dict(EMIT)], "clone": clone if clone is not None else {"streams": ["membership_events"]}}
+    if clock is not None:
+        spec["clock"] = clock
+    if fidelity is not None:
+        spec["fidelity"] = fidelity
+    return envelope_060("Simulation", **spec)
+
+
+def _agentic(**changes):
+    block = {"endpoint": "http://127.0.0.1:8080", "budgetWindow": "P7D",
+             "scenario": {"skill": "clone-scenario", "every": "P7D"}}
+    block.update(changes)
+    return {"streams": ["membership_events"], "agentic": block}
+
+
+CLONE_PASS = {
+    "0.6.0: a clone with only its streams (the tick is P1D)": _clone_sim(),
+    "0.6.0: a clock of one day": _clone_sim(clock={"tick": "P1D"}),
+    "0.6.0: a clock of six hours": _clone_sim(clock={"tick": "PT6H"}),
+    "0.6.0: a clock of a day and a half": _clone_sim(clock={"tick": "P1DT12H"}),
+    "0.6.0: a clock of thirty minutes": _clone_sim(clock={"tick": "PT30M"}),
+    "0.6.0: a clock of forty-five seconds": _clone_sim(clock={"tick": "PT45S"}),
+    "0.6.0: a clock without a clone": envelope_060("Simulation", worldRef="w", emits=[dict(EMIT)], clock={"tick": "P1D"}),
+    "0.6.0: a window, and open parameters of each form": _clone_sim(clone={
+        "streams": ["membership_events"], "window": "P14D",
+        "open": {"membership_events.cancellation.hazardPerYear": {"times": ["0.5", "2"], "by": ["plan"]},
+                 "membership_events.transitions.plan": {"klPerDecision": "0.05", "klPerWindow": "2", "by": ["plan", "region"]},
+                 "membership_events.dwell.trial": {"times": ["0.8", "1.25"], "klPerWindow": "1"}}}),
+    "0.6.0: an agentic clone with fidelity agentic": _clone_sim(clone=_agentic(), fidelity="agentic"),
+    "0.6.0: an agentic endpoint on the IPv6 loopback": _clone_sim(clone=_agentic(endpoint="http://[::1]:65535"), fidelity="agentic"),
+    "0.6.0: every role, with notes inline and as a descriptor": _clone_sim(fidelity="agentic", clone=_agentic(
+        scenario={"skill": "a", "every": "P7D", "notes": "A price rise in March."},
+        archetype={"skill": "b", "every": "P1D", "by": ["plan", "region"], "notes": dict(BLOB)},
+        text={"skill": "c", "every": "PT12H"})),
+    "0.6.0: a 0.6.0 document of another kind": envelope_060("World", **copy.deepcopy(WORLD_SPEC)),
+}
+
+CLONE_REJECT = {
+    **{f"0.6.0: clock tick {tick!r}": _clone_sim(clock={"tick": tick})
+       for tick in ("P", "PT", "P1Y", "P1M", "P1W", "P1DT", "T6H", "PT1.5H", "-P1D", "P1Y1D", "P1MT1H", "pt6h", "6H", "")},
+    "0.6.0: a clock with a member besides tick": _clone_sim(clock={"tick": "P1D", "zone": "UTC"}),
+    "0.6.0: a clock without a tick": _clone_sim(clock={}),
+    "0.6.0: a clone without streams": _clone_sim(clone={}),
+    "0.6.0: a clone with no stream in it": _clone_sim(clone={"streams": []}),
+    "0.6.0: a clone naming one stream twice": _clone_sim(clone={"streams": ["membership_events", "membership_events"]}),
+    "0.6.0: an empty stream name": _clone_sim(clone={"streams": [""]}),
+    "0.6.0: a clone member that is not defined": _clone_sim(clone={"streams": ["membership_events"], "speed": 2}),
+    "0.6.0: a window that is a calendar month": _clone_sim(clone={"streams": ["membership_events"], "window": "P1M"}),
+    "0.6.0: an open key with no path": _clone_sim(clone={"streams": ["membership_events"], "open": {"membership_events": {"times": ["1", "2"]}}}),
+    "0.6.0: an open parameter with a member that is not defined": _clone_sim(clone={
+        "streams": ["membership_events"], "open": {"membership_events.a": {"times": ["1", "2"], "cap": "1"}}}),
+    "0.6.0: times with one end": _clone_sim(clone={"streams": ["membership_events"], "open": {"membership_events.a": {"times": ["1"]}}}),
+    "0.6.0: times with three ends": _clone_sim(clone={"streams": ["membership_events"], "open": {"membership_events.a": {"times": ["1", "2", "3"]}}}),
+    "0.6.0: times as numbers": _clone_sim(clone={"streams": ["membership_events"], "open": {"membership_events.a": {"times": [0.5, 2]}}}),
+    **{f"0.6.0: a cap of {cap!r}": _clone_sim(clone={"streams": ["membership_events"], "open": {"membership_events.a": {"klPerWindow": cap}}})
+       for cap in ("-1", "1e3", ".5", "01", "1.", "NaN", "")},
+    "0.6.0: a cap as a number": _clone_sim(clone={"streams": ["membership_events"], "open": {"membership_events.a": {"klPerWindow": 2}}}),
+    "0.6.0: by listing a column twice": _clone_sim(clone={"streams": ["membership_events"], "open": {"membership_events.a": {"times": ["1", "2"], "by": ["plan", "plan"]}}}),
+    "0.6.0: an agentic block with fidelity deterministic": _clone_sim(clone=_agentic(), fidelity="deterministic"),
+    "0.6.0: an agentic block with no fidelity at all": _clone_sim(clone=_agentic()),
+    "0.6.0: an agentic block with fidelity stochastic": _clone_sim(clone=_agentic(), fidelity="stochastic"),
+    "0.6.0: an agentic block without an endpoint": _clone_sim(fidelity="agentic", clone={"streams": ["s"], "agentic": {"budgetWindow": "P7D"}}),
+    "0.6.0: an agentic block without a budgetWindow": _clone_sim(fidelity="agentic", clone={"streams": ["s"], "agentic": {"endpoint": "http://127.0.0.1:8080"}}),
+    **{f"0.6.0: agentic endpoint {endpoint!r}": _clone_sim(fidelity="agentic", clone=_agentic(endpoint=endpoint))
+       for endpoint in ("http://localhost:8080", "http://model.internal:8080", "https://127.0.0.1:8080", "http://127.0.0.1:8080/v1",
+                        "http://127.0.0.1:8080/", "http://127.0.0.1", "http://127.0.0.1:0", "http://127.0.0.1:65536",
+                        "http://127.0.0.1:08080", "http://127.0.0.2:8080", "http://[::1]", "http://[::2]:8080", "http://0.0.0.0:8080",
+                        "http://user@127.0.0.1:8080", "127.0.0.1:8080")},
+    "0.6.0: an agentic block with a member that is not defined": _clone_sim(fidelity="agentic", clone=_agentic(model="x")),
+    "0.6.0: a role without a cadence": _clone_sim(fidelity="agentic", clone=_agentic(scenario={"skill": "a"})),
+    "0.6.0: a role without a skill": _clone_sim(fidelity="agentic", clone=_agentic(scenario={"every": "P7D"})),
+    "0.6.0: a role with a cadence in months": _clone_sim(fidelity="agentic", clone=_agentic(scenario={"skill": "a", "every": "P1M"})),
+    "0.6.0: notes of the wrong media type": _clone_sim(fidelity="agentic", clone=_agentic(scenario={"skill": "a", "every": "P7D", "notes": {**BLOB, "mediaType": "text/plain"}})),
+    "0.6.0: notes with a short digest": _clone_sim(fidelity="agentic", clone=_agentic(scenario={"skill": "a", "every": "P7D", "notes": {**BLOB, "digest": "sha256:abc"}})),
+    "0.6.0: notes with an upper-case digest": _clone_sim(fidelity="agentic", clone=_agentic(scenario={"skill": "a", "every": "P7D", "notes": {**BLOB, "digest": "sha256:" + "AB12" * 16}})),
+    "0.6.0: notes with a negative size": _clone_sim(fidelity="agentic", clone=_agentic(scenario={"skill": "a", "every": "P7D", "notes": {**BLOB, "size": -1}})),
+    "0.6.0: notes with a size that is not an integer": _clone_sim(fidelity="agentic", clone=_agentic(scenario={"skill": "a", "every": "P7D", "notes": {**BLOB, "size": 1.5}})),
+    "0.6.0: notes with a descriptor member missing": _clone_sim(fidelity="agentic", clone=_agentic(scenario={"skill": "a", "every": "P7D", "notes": {"mediaType": "text/markdown", "digest": BLOB["digest"]}})),
+    "0.6.0: notes with a descriptor member that is not defined": _clone_sim(fidelity="agentic", clone=_agentic(scenario={"skill": "a", "every": "P7D", "notes": {**BLOB, "name": "x"}})),
+    "0.6.0: notes that are a number": _clone_sim(fidelity="agentic", clone=_agentic(scenario={"skill": "a", "every": "P7D", "notes": 5})),
+}
+
+
+def _edit_sim(*edits):
+    """A change to the clone example's simulation: each edit takes the document and changes it in place."""
+    def change(doc):
+        for edit in edits:
+            edit(doc)
+    return change
+
+
+def _spec(**members):
+    return lambda d: d["spec"].update(members)
+
+
+def _clone_member(**members):
+    return lambda d: d["spec"]["clone"].update(members)
+
+
+def _agentic_member(**members):
+    return lambda d: d["spec"]["clone"]["agentic"].update(members)
+
+
+def _role(role, **members):
+    return lambda d: d["spec"]["clone"]["agentic"][role].update(members)
+
+
+def _drop_role(role):
+    return lambda d: d["spec"]["clone"]["agentic"].pop(role)
+
+
+def _policy_budget(budget):
+    return lambda d: d["agentPolicy"].update(tokenBudget=budget)
+
+
+def _open(entries):
+    return lambda d: d["spec"]["clone"].update(open=entries)
+
+
+CLONE_VALIDATOR_REJECTS = {
+    "a stream that is not an emit": (_clone_member(streams=["member_events"]), "spec.clone.streams[0] 'member_events' is not an exposeId"),
+    "one stream of two that is not an emit": (_clone_member(streams=["membership_events", "other"]), "spec.clone.streams[1] 'other'"),
+    "an open key that names no emit": (_open({"other.rate": {"times": ["0.5", "2"]}}), "does not start with the exposeId of an emit"),
+    "an open key that is only a prefix of an emit": (_open({"membership.rate": {"times": ["0.5", "2"]}}), "does not start with the exposeId of an emit"),
+    "an open key with the emit but no dot": (_open({"membership_eventsrate.x": {"times": ["0.5", "2"]}}), "does not start with the exposeId of an emit"),
+    "times that do not hold 1 (both above)": (_open({"membership_events.r": {"times": ["1.5", "2"]}}), "that holds \"1\""),
+    "times that do not hold 1 (both below)": (_open({"membership_events.r": {"times": ["0.2", "0.9"]}}), "that holds \"1\""),
+    "times with low above high": (_open({"membership_events.r": {"times": ["2", "0.5"]}}), "that holds \"1\""),
+    "times beside a per-decision cap": (_open({"membership_events.r": {"times": ["0.5", "2"], "klPerDecision": "0.1"}}), "klPerDecision cannot accompany times"),
+    "an open entry with neither form": (_open({"membership_events.r": {"by": ["plan"]}}), "has neither times nor a cap"),
+    "a window that is not a whole number of ticks": (_edit_sim(_spec(clock={"tick": "P1D"}), _clone_member(window="PT36H")), "spec.clone.window 'PT36H' is not a whole number of ticks"),
+    "a window of zero": (_clone_member(window="P0D"), "spec.clone.window 'P0D' is not a fixed length"),
+    "a window of more digits than a clock holds": (_clone_member(window="P" + "9" * 5000 + "D"), "is not a fixed length"),
+    "an open key ending in a line break": (_open({"membership_events.rate\n": {"times": ["0.5", "2"]}}), "an open key is an exposeId and a path"),
+    "a notes digest ending in a line break": (_role("scenario", notes={"mediaType": "text/markdown", "digest": "sha256:" + "0" * 64 + "\n", "size": 3}),
+                                              "agentic.scenario.notes.digest is not sha256:"),
+    "a tick of zero": (_spec(clock={"tick": "P0D"}), "spec.clock.tick 'P0D' is not a fixed length"),
+    "a default window that is not a whole number of ticks": (_edit_sim(_spec(clock={"tick": "PT11S"}), lambda d: d["spec"]["clone"].pop("window"),
+                                                                       lambda d: d["spec"]["clone"].pop("agentic"), _spec(fidelity="deterministic")),
+                                                              "which is not a whole number of ticks"),
+    "a budgetWindow that is not a whole number of ticks": (_agentic_member(budgetWindow="PT36H"), "budgetWindow 'PT36H' is not a whole number of ticks"),
+    "a cadence that is not a whole number of ticks": (_role("scenario", every="PT12H"), "agentic.scenario.every 'PT12H' is not a whole number of ticks"),
+    "a skill that is not one of skills[]": (_role("scenario", skill="clone-scenarios"), "agentic.scenario.skill 'clone-scenarios' is not the name of any skills[] entry"),
+    "a skill that is a skillRef, not a name": (_role("archetype", skill="flux.skills.clone_archetype"), "agentic.archetype.skill"),
+    "an agentic block with no fidelity agentic": (_spec(fidelity="deterministic"), "fidelity"),
+    "calls that cannot fit the window": (_policy_budget(17999), "at least 8 calls fall in each budgetWindow"),
+    "calls that cannot fit, naming the lower bound": (_policy_budget(1000), "a role's `by` groups add calls this count cannot see"),
+    "a window of calls from a cadence of one tick": (_edit_sim(_role("scenario", every="P1D"), _policy_budget(24000)), "at least 14 calls"),
+    "an open entry grouped by a column the expose does not declare": (
+        _open({"membership_events.rate": {"times": ["0.5", "2"], "by": ["plan", "tier"]}}),
+        "spec.clone.open['membership_events.rate'].by[1] 'tier' is not a column the emit's FLUID expose declares"),
+    "a role grouped by a column no stream declares": (_role("archetype", by=["plan", "county"]),
+                                                       "spec.clone.agentic.archetype.by[1] 'county' is not a column"),
+}
+
+
+def check_the_clone_vocabulary_of_0_6_0(flux_validator) -> list[str]:
+    """0.6.0 adds `spec.clock` and `spec.clone` to a Simulation, additively: the immutable 0.5.5 file refuses
+    them and a 0.6.0 document of any other kind is read as before. The 0.6.0 file differs from 0.5.5 in its
+    id, its description's version, the window and the two members, and nothing else."""
+    failures = []
+    for label, doc in CLONE_PASS.items():
+        errors = list(flux_validator.iter_errors(doc))
+        if errors:
+            failures.append(f"[schema] expected PASS but got errors, {label}: {errors[0].message}")
+    for label, doc in CLONE_REJECT.items():
+        if not list(flux_validator.iter_errors(doc)):
+            failures.append(f"[schema] expected REJECT but passed, {label}")
+
+    schema_055 = json.loads((REPO / "schema" / "flux-schema-0.5.5.json").read_text(encoding="utf-8"))
+    schema_060 = json.loads((REPO / "schema" / "flux-schema-0.6.0.json").read_text(encoding="utf-8"))
+    if not list(Draft202012Validator(schema_055).iter_errors(_clone_sim())):
+        failures.append("[schema] a 0.6.0 clone should fail the immutable 0.5.5 schema")
+    if schema_060["properties"]["fluxVersion"]["enum"] != schema_055["properties"]["fluxVersion"]["enum"] + ["0.6.0"]:
+        failures.append("[schema] the 0.6.0 window is not the 0.5.5 window and 0.6.0")
+
+    def simulation_spec(schema):
+        entry = next(a for a in schema["allOf"] if a.get("if", {}).get("properties", {}).get("kind", {}).get("const") == "Simulation")
+        return entry["then"]["properties"]["spec"]
+
+    def without_what_0_6_0_adds(schema, version):
+        stripped = copy.deepcopy(schema)
+        stripped.pop("$id")
+        stripped["description"] = stripped["description"].replace(f"FLUX v{version} ", "FLUX v<version> ")
+        stripped["properties"]["fluxVersion"].pop("enum")
+        spec = simulation_spec(stripped)
+        for member in ("clock", "clone"):
+            spec["properties"].pop(member, None)
+        spec.pop("allOf", None)
+        for name in ("tickDuration", "decimalString", "blobDescriptor"):
+            stripped["$defs"].pop(name, None)
+        return stripped
+
+    if without_what_0_6_0_adds(schema_055, "0.5.5") != without_what_0_6_0_adds(schema_060, "0.6.0"):
+        failures.append("[schema] 0.6.0 changes something besides its id, its description, the window and the clock and clone members")
+    agentic = simulation_spec(schema_060)["properties"]["clone"]["properties"]["agentic"]
+    if "default" in agentic or "default" in simulation_spec(schema_060)["properties"]["clone"]:
+        failures.append("[schema] clone.agentic has a default; it is absent unless written")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        bundle = Path(tmp) / "bundle"
+        shutil.copytree(CLONE_EXAMPLE, bundle)
+        errors = Bundle(bundle, flux_validator).run()
+        if errors:
+            failures.append(f"[validator] the clone example failed: {errors[:3]}")
+    for label, (change, fragment) in CLONE_VALIDATOR_REJECTS.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "bundle"
+            shutil.copytree(CLONE_EXAMPLE, bundle)
+            mutate_yaml(bundle, "simulation.flux.yml", change)
+            errors = Bundle(bundle, flux_validator).run()
+            if not any(fragment in e for e in errors):
+                failures.append(f"[validator] expected an error containing '{fragment}', {label}; got: {errors[:3]}")
+
+    # A role with `by` is counted once per cadence, never once per group: the count is a lower bound, so a
+    # policy budget that holds exactly the counted calls passes, and the refusal one token short says "at least".
+    for budget, refused in ((18000, False), (17999, True)):
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "bundle"
+            shutil.copytree(CLONE_EXAMPLE, bundle)
+            mutate_yaml(bundle, "simulation.flux.yml", _policy_budget(budget))
+            errors = Bundle(bundle, flux_validator).run()
+            said = [e for e in errors if "budgetWindow" in e]
+            if refused != bool(said):
+                failures.append(f"[validator] a policy budget of {budget} for 1 scenario call and 7 archetype calls (by: plan, region) "
+                                f"should {'be refused' if refused else 'pass'}; got {errors[:2]}")
+            elif refused and not ("at least 8 calls" in said[0] and "at least 18000 tokens" in said[0] and "cannot see" in said[0]):
+                failures.append(f"[validator] the refusal does not say the count is a lower bound: {said[0]}")
+            if not refused and errors:
+                failures.append(f"[validator] a pass reported something: {errors[:2]}")
+    # a clone with no agentic block and no skills needs no policy
+    with tempfile.TemporaryDirectory() as tmp:
+        bundle = Path(tmp) / "bundle"
+        shutil.copytree(CLONE_EXAMPLE, bundle)
+
+        def plain(d):
+            for member in ("agentPolicy", "skills"):
+                d.pop(member)
+            d["spec"]["fidelity"] = "deterministic"
+            d["spec"]["clone"].pop("agentic")
+            d["spec"]["clock"] = {"tick": "PT6H"}
+            d["spec"]["clone"]["window"] = "P1DT12H"
+
+        mutate_yaml(bundle, "simulation.flux.yml", plain)
+        errors = Bundle(bundle, flux_validator).run()
+        if errors:
+            failures.append(f"[validator] a clone with a six-hour tick and a day-and-a-half window should pass: {errors[:3]}")
+    return failures
+
+
+def _window_vector_failures() -> list[str]:
+    """RFC-04 amended: a request without `window` is decided exactly as under 0.5.x, and the contract of 0.6.0
+    carries the window, its last reason code and `windowRemaining`."""
+    failures = []
+    old = json.loads((REPO / "schema" / "flux-enforcement-0.5.0.json").read_text(encoding="utf-8"))
+    new = json.loads((REPO / "schema" / "flux-enforcement-0.6.0.json").read_text(encoding="utf-8"))
+    codes = new["$defs"]["decision"]["properties"]["reasonCode"]["enum"]
+    if codes != old["$defs"]["decision"]["properties"]["reasonCode"]["enum"] + ["WINDOW_BUDGET_EXCEEDED"]:
+        failures.append("[enforcement] WINDOW_BUDGET_EXCEEDED is not the last reason code of the 0.6.0 contract")
+    if "window" in old["$defs"]["request"]["properties"] or "window" not in new["$defs"]["request"]["properties"]:
+        failures.append("[enforcement] only the 0.6.0 contract's request carries a window")
+    policy = {"allowedModels": ["m"], "tokenBudget": 100, "purposeLimitation": False}
+    request = {"model": "m", "useCase": "u", "tokens": 10}
+    plain = enforce.decide(policy, request)
+    if "windowRemaining" in plain or plain["reasonCode"] != "ALLOWED":
+        failures.append("[enforcement] a request without a window changed")
+    request_validator = Draft202012Validator({"$ref": "#/$defs/request", "$defs": new["$defs"]})
+    for window, valid in (({"spent": 5}, True), ({"spent": -1}, False), ({"spent": 1.5}, False), ({"spent": True}, False),
+                          ({"spent": 1, "max": 1}, False), ({"spent": 2 ** 53}, False), ({}, False), (5, False)):
+        if request_validator.is_valid({**request, "window": window}) != valid:
+            failures.append(f"[enforcement] the 0.6.0 request contract reads window {window!r} the wrong way round")
+    return failures
+
+
 def check_pack_from_looser_preview(flux_validator) -> list[str]:
     """verify reads the preview the running release carries (VERSIONING.md,
     FLUID previews): a pack made while the 0.7.7 preview admitted
@@ -1126,7 +1410,7 @@ def check_packs_across_releases(flux_validator) -> list[str]:
         failures.append(f"[bundle] the window {WINDOW} does not resolve to one shipped schema per version: {sorted(accepted)}")
 
     # the releases that shipped the bundler before this one: their packs are in the wild
-    for version in ("0.5.0", "0.5.1", "0.5.2", "0.5.3", "0.5.4"):
+    for version in ("0.5.0", "0.5.1", "0.5.2", "0.5.3", "0.5.4", "0.5.5"):
         with tempfile.TemporaryDirectory() as tmp:
             work, out = Path(tmp) / "bundle", Path(tmp) / "dist"
             rc, archive = _pack_as(version, EXAMPLES, work, out)
@@ -1460,7 +1744,7 @@ def check_a_subclass_lets_its_own_refusal_out_of_run_through_the_guard(flux_vali
             raise refused[0]
 
     steps = ("load", "check_refs", "check_sums_and_sets", "check_traits", "check_supply_chain",
-             "check_semantics", "check_agent_policy", "check_fluid_documents", "check_fluid_seam")
+             "check_semantics", "check_agent_policy", "check_clone", "check_fluid_documents", "check_fluid_seam")
     failures = []
 
     seen = []
@@ -2393,7 +2677,7 @@ def check_a_document_that_cannot_be_digested_is_reported_not_raised(flux_validat
 #: What a value of the wrong shape can be: none of them is what a document is written to hold.
 _SHAPES = (5, None, True, "x", [], {}, [1], [[1]], [{"a": 1}], {"a": 1}, "\ud800", float("nan"), 10 ** 30, {1, 2}, {"\ud800": 1})
 _CROSS_CHECKS = ("check_refs", "check_sums_and_sets", "check_traits", "check_supply_chain", "check_semantics",
-                 "check_agent_policy", "check_fluid_documents", "check_fluid_seam")
+                 "check_agent_policy", "check_clone", "check_fluid_documents", "check_fluid_seam")
 
 
 def _node_paths(node, prefix=()):
@@ -2818,7 +3102,7 @@ def check_the_enforcement_gate_answers_a_policy_it_cannot_digest_and_a_skill_it_
         "a request nested 2,000 deep": (good, {**req, "x": nested}, None, "ALLOWED"),
         "an integer of 5,000 digits in a request": (good, {**req, "x": 10 ** 5000}, None, "ALLOWED"),
     }
-    contract = json.loads((REPO / "schema" / "flux-enforcement-0.5.0.json").read_text(encoding="utf-8"))
+    contract = json.loads((REPO / "schema" / "flux-enforcement-0.6.0.json").read_text(encoding="utf-8"))
     decision_validator = Draft202012Validator({"$ref": "#/$defs/decision", "$defs": contract["$defs"]})
     failures = []
     for strict, group in ((True, cases), (False, as_given)):
@@ -2913,6 +3197,10 @@ def main() -> int:
     failures += check_preview_repin_471(flux_validator)
     failures += check_pack_from_the_e88301f7_preview(flux_validator)
 
+    # 0.6.0: the clock and the clone of a Simulation, and the budget window of RFC-04
+    failures += check_the_clone_vocabulary_of_0_6_0(flux_validator)
+    failures += _window_vector_failures()
+
     # ref-like keys inside free-form payloads must not be flagged
     with tempfile.TemporaryDirectory() as tmp:
         bundle = Path(tmp) / "bundle"
@@ -2959,7 +3247,7 @@ def main() -> int:
         failures.append("[enforcement] conformance vectors did not all pass")
 
     # every decision must satisfy the published decision contract
-    contract = json.loads((REPO / "schema" / "flux-enforcement-0.5.0.json").read_text(encoding="utf-8"))
+    contract = json.loads((REPO / "schema" / "flux-enforcement-0.6.0.json").read_text(encoding="utf-8"))
     decision_validator = Draft202012Validator({"$ref": "#/$defs/decision", "$defs": contract["$defs"]})
     for v in json.loads(VECTORS.read_text(encoding="utf-8"))["vectors"]:
         for e in decision_validator.iter_errors(enforce.decide(v["policy"], v["request"], v.get("skill"))):
@@ -3248,7 +3536,9 @@ def main() -> int:
         + 1   # 0.5.4: the window widens and nothing else in the schema
         + 16  # 0.5.5: the window widens and nothing else in the schema, 8 forms the 471c2602 pin accepts,
               # 6 it refuses, a pack made under the e88301f7 preview refused
-        + 10  # RFC-09 across releases: window resolves, 0.5.0, 0.5.1, 0.5.2, 0.5.3 and 0.5.4 packs verify, named
+        + len(CLONE_PASS) + len(CLONE_REJECT) + len(CLONE_VALIDATOR_REJECTS) + 14   # 0.6.0: the clone vocabulary, its
+              # immutability and validator checks, the lower-bound count, a plain clone, the window contract
+        + 10  # RFC-09 across releases: window resolves, 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.5.4 and 0.5.5 packs verify, named
               # schema applied, 0.2.0 and a newer release refused, a reset window refuses a 0.5.1 pack
         + 3   # RFC-09 pack refuses a linked file, a linked directory and a planted manifest link
         + 1   # RFC-09 the manifest write never follows a link that appears after that refusal
