@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+The FLUID 0.7.7 preview is re-pinned from forge-cli commit `471c2602` to
+`25581199` (`vendor/fluid-preview/pins.json`, sha256 `866455c0`). The
+specification and the FLUX schema are unchanged. One forge-cli change reaches
+the vendored schema, and it only adds: every 0.7.7 contract the old pin
+accepted is accepted.
+
+- forge-cli #1177 (`25581199`): a relationship may carry `minChildren`, the
+  least number of rows of the declaring expose that each row of the target
+  has (an integer from 0, 0 by default); a natural entity's `lifecycle` may
+  carry `transitions`, the `{column, from, to}` moves a tracked column may
+  make between consecutive versions; and a contract may carry a top-level
+  `privacy` block, the owner's rules for a release of its records: the
+  privacy `unit` (an expose and an optional key column), `maxRho` (above 0,
+  at most 1), `formalDpRequired`, `minimumCell` (at least 10) and
+  `sensitiveColumns`.
+
+The regression suite gains 10 preview checks: five forms the new pin accepts
+and the old one refused, and five it refuses and says where.
+
 ## 0.6.0 - 2026-12-02
 
 Specification 0.6.0

@@ -1310,6 +1310,75 @@ def check_preview_repin_471(flux_validator) -> list[str]:
     return failures
 
 
+def _min_children(value):
+    """Set minChildren on the towers relationship to the tenant."""
+    def change(contract):
+        contract["exposes"][0]["semantics"]["relationships"][0]["minChildren"] = value
+    return change
+
+
+def _privacy(**block):
+    """Give the towers contract the owner's privacy rules for a release."""
+    def change(contract):
+        contract["privacy"] = block
+    return change
+
+
+#: The tenant's lifecycle_stage moves from active to closed, and back.
+_STAGE_MOVES = [
+    {"column": "lifecycle_stage", "from": "active", "to": "closed"},
+    {"column": "lifecycle_stage", "from": "closed", "to": "active"},
+]
+
+#: What the 25581199 pin accepts in a 0.7.7 contract. The 471c2602 pin that
+#: flux-spec 0.6.0 carries refused each of these as an unknown member.
+REPIN_255_ACCEPTS = {
+    "a relationship whose every tenant has a risk row": _min_children(1),
+    "a relationship with no least number of children": _min_children(0),
+    "an entity lifecycle that lists the moves a column may make": _versioned_risk(
+        lifecycle={"activation": "valid_from", "transitions": _STAGE_MOVES}),
+    "the owner's privacy rules for a release": _privacy(
+        unit={"expose": "tenant_renewal_risk_moment", "key": "tenant_id"},
+        maxRho=0.25, formalDpRequired=True, minimumCell=20,
+        sensitiveColumns=[{"expose": "tenant_renewal_risk_moment", "column": "country"}]),
+    "a privacy unit alone": _privacy(unit={"expose": "tenant_renewal_risk_moment"}),
+}
+
+#: What it refuses, and where the preview says so.
+REPIN_255_REFUSES = {
+    "a negative least number of children": (
+        _min_children(-1), "$.exposes[0].semantics.relationships[0].minChildren"),
+    "a transition without its target level": (
+        _versioned_risk(lifecycle={"transitions": [{"column": "lifecycle_stage", "from": "active"}]}),
+        "$.exposes[0].semantics.entities[0].lifecycle.transitions[0]"),
+    "a total privacy loss above 1": (_privacy(maxRho=2), "$.privacy.maxRho"),
+    "a smallest cell below 10": (_privacy(minimumCell=9), "$.privacy.minimumCell"),
+    "an empty privacy block": (_privacy(), "$.privacy"),
+}
+
+
+def check_preview_repin_255(flux_validator) -> list[str]:
+    """The 0.7.7 preview moves to forge-cli 25581199: a 0.7.7 contract, in a
+    bundle that pins fluxVersion 0.5.2, is checked against the new pin, which
+    accepts and refuses what REPIN_255_ACCEPTS and REPIN_255_REFUSES list."""
+    failures = []
+    for label, change in REPIN_255_ACCEPTS.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "bundle"
+            _towers_on(bundle, "0.7.7", "0.7.7", change=change)
+            errors = Bundle(bundle, flux_validator).run()
+            if errors:
+                failures.append(f"[preview] the 0.7.7 preview refused {label}: {errors[:3]}")
+    for label, (change, where) in REPIN_255_REFUSES.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "bundle"
+            _towers_on(bundle, "0.7.7", "0.7.7", change=change)
+            errors = Bundle(bundle, flux_validator).run()
+            if not any(f"fails FLUID 0.7.7 (preview): {where}" in e for e in errors):
+                failures.append(f"[preview] the 0.7.7 preview did not refuse {label} at {where}: {errors[:3]}")
+    return failures
+
+
 def check_pack_from_the_e88301f7_preview(flux_validator) -> list[str]:
     """A pack made while the 0.7.7 preview admitted an Airflow DAG id of 251
     characters, as flux-spec 0.5.4's e88301f7 pin did, no longer verifies, and
@@ -3195,6 +3264,7 @@ def main() -> int:
     # 0.5.5: the window widens, and the FLUID 0.7.7 preview moves to forge-cli 471c2602
     failures += check_the_window_widens_in_0_5_5()
     failures += check_preview_repin_471(flux_validator)
+    failures += check_preview_repin_255(flux_validator)
     failures += check_pack_from_the_e88301f7_preview(flux_validator)
 
     # 0.6.0: the clock and the clone of a Simulation, and the budget window of RFC-04
