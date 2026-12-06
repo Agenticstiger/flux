@@ -1,10 +1,10 @@
 ---
-description: "Two CI-validated example bundles, a telco payment-recovery universe and a tower tenant renewal scenario, with the command to validate them."
+description: "Three CI-validated example bundles, a telco payment-recovery universe, a tower tenant renewal scenario and a gym membership clone, with the command to validate them."
 ---
 
 # FLUX by Example
 
-The repository ships two CI-validated bundles. The first is a complete universe:
+The repository ships three CI-validated bundles. The first is a complete universe:
 [`examples/telco-payment-recovery/`](https://github.com/Agenticstiger/flux/tree/main/examples/telco-payment-recovery)
 — the position paper's worked example, covering **all nineteen kinds plus the
 FLUID contract at the seam**.
@@ -78,4 +78,20 @@ Simulation pins the FLUID 0.7.6 seam exactly.
 ```bash
 python3 scripts/validate.py examples/towers-tenant-renewal
 # [ok] examples/towers-tenant-renewal
+```
+
+## A gym membership clone
+
+[`examples/gym-membership-clone/`](https://github.com/Agenticstiger/flux/tree/main/examples/gym-membership-clone)
+is the smallest bundle that runs on a clock (0.6.0): a World, a Simulation with
+`spec.clock` and `spec.clone`, and the FLUID contract of the membership events
+it streams. The clone names what an author may change while it runs and the
+budget window its model calls share; the
+[0.6.0 release notes](/flux/releases/0.6.0) walk through each block. flux-spec
+validates it. It declares `fidelity: agentic`, the model-assisted mode, so no
+released engine runs it yet.
+
+```bash
+python3 scripts/validate.py examples/gym-membership-clone
+# [ok] examples/gym-membership-clone
 ```
