@@ -54,6 +54,10 @@ definitions they use. A request without a window is decided exactly as under
   `windowRemaining = tokenBudget - (spent + tokens)`.
 - A malformed `window` (negative, a fraction, a boolean, text, a member besides
   `spent`, above 2^53-1) is `INVALID_REQUEST`.
+- A request that already carried a `window` member was outside the closed
+  0.5.0 request schema, and a 0.5.x gate ignored the member. Under 0.6.0 it is
+  validated and enforced: a malformed one is `INVALID_REQUEST`, and a
+  well-formed one can be denied with `WINDOW_BUDGET_EXCEEDED`.
 - `flux-enforcement-0.5.0.json` stays as published.
 
 ## Validator and reference gate
