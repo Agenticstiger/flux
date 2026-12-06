@@ -1045,6 +1045,7 @@ CLONE_VALIDATOR_REJECTS = {
     "calls that cannot fit the window": (_policy_budget(17999), "at least 8 calls fall in each budgetWindow"),
     "calls that cannot fit, naming the lower bound": (_policy_budget(1000), "a role's `by` groups add calls this count cannot see"),
     "a window of calls from a cadence of one tick": (_edit_sim(_role("scenario", every="P1D"), _policy_budget(24000)), "at least 14 calls"),
+    "a cadence that does not divide the window counts its last call": (_edit_sim(_role("scenario", every="P2D"), _policy_budget(1)), "at least 11 calls"),
     "an open entry grouped by a column the expose does not declare": (
         _open({"membership_events.rate": {"times": ["0.5", "2"], "by": ["plan", "tier"]}}),
         "spec.clone.open['membership_events.rate'].by[1] 'tier' is not a column the emit's FLUID expose declares"),
@@ -3039,6 +3040,32 @@ def check_a_number_that_is_not_finite_or_too_long_is_unreadable_yaml(flux_valida
     return failures
 
 
+def check_the_clone_checks_stay_linear(flux_validator) -> list[str]:
+    """An open key and a `by` list are read in time linear in their length: the open-key pattern has one way
+    to split a key at its first dot, and the columns a `by` refusal names are listed once per list, at most 20
+    of them, not sorted again for each entry."""
+    failures = []
+    key = "membership_events." + "." * 50000 + " x"
+    started = time.monotonic()
+    errors = list(flux_validator.iter_errors(_clone_sim(clone={"streams": ["membership_events"], "open": {key: {"times": ["0.5", "2"]}}})))
+    took = time.monotonic() - started
+    if not errors:
+        failures.append("[schema] an open key with white space should be refused")
+    if took > 2.0:
+        failures.append(f"[schema] an open key of 50,000 dots took {took:.1f} s to read; the pattern backtracks")
+    bundle = Bundle(CLONE_EXAMPLE, flux_validator)
+    bundle.errors = []
+    known = {f"k{i:05d}" for i in range(20000)}
+    started = time.monotonic()
+    bundle._check_by("simulation", "spec.clone.open['x'].by", [f"u{i}" for i in range(20000)], known)
+    took = time.monotonic() - started
+    if len(bundle.errors) != 20000 or not all("k00019, and 19980 more" in e for e in bundle.errors[:3]):
+        failures.append(f"[validator] each unknown `by` entry should be refused, naming 20 columns and the count left: {bundle.errors[:1]}")
+    if took > 3.0:
+        failures.append(f"[validator] 20,000 unknown `by` entries against 20,000 columns took {took:.1f} s")
+    return failures
+
+
 def _errors_of(flux_validator, check, edit):
     """The errors the cross-check *check* of the example bundle reports once *edit* has changed its documents,
     which are put in place as they are, as no gate meets a document that the read refused."""
@@ -3269,6 +3296,7 @@ def main() -> int:
 
     # 0.6.0: the clock and the clone of a Simulation, and the budget window of RFC-04
     failures += check_the_clone_vocabulary_of_0_6_0(flux_validator)
+    failures += check_the_clone_checks_stay_linear(flux_validator)
     failures += _window_vector_failures()
 
     # ref-like keys inside free-form payloads must not be flagged
