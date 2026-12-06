@@ -39,7 +39,10 @@ moves to a newer pin, which only adds.
   window. The policy's `tokenBudget` caps each window's total, and a skill's
   budget still caps each call. `flux_spec.enforce` and `scripts/enforce.py`
   implement it; the 37 vectors keep their results and 18 new ones cover the
-  window. The 0.5.0 contract file stays.
+  window. The 0.5.0 contract file stays. A request that already carried a
+  `window` member, which a 0.5.x gate ignored, is now validated and enforced:
+  a malformed one is `INVALID_REQUEST`, and one whose `spent` plus `tokens`
+  exceeds the budget is `WINDOW_BUDGET_EXCEEDED`.
 - **example**: `examples/gym-membership-clone` carries a clock and a clone.
 - **tests**: the regression suite checks each form above that is accepted and
   each that is refused, that 0.6.0 differs from 0.5.5 in its id, description,
