@@ -858,9 +858,13 @@ class Bundle:
         """Refuse each `by` entry that is not a declared column; with no column list to read, say nothing."""
         if known is None:
             return
+        has = None
         for i, name in enumerate(by):
             if name not in known:
-                self.err(doc_id, f"{where}[{i}] '{name}' is not a column the emit's FLUID expose declares (has: {sorted(known)})")
+                if has is None:  # built once per list: a long `by` against many columns stays linear
+                    names = sorted(known)
+                    has = ", ".join(names[:20]) + (f", and {len(names) - 20} more" if len(names) > 20 else "")
+                self.err(doc_id, f"{where}[{i}] '{name}' is not a column the emit's FLUID expose declares (has: {has})")
 
     def check_clone(self):
         """RFC-11: a Simulation's `clock` and `clone` members, checked against the rest of the document.
@@ -906,7 +910,7 @@ class Bundle:
 
             for key, bound in clone.get("open", {}).items():
                 where = f"spec.clone.open['{key}']"
-                if not re.fullmatch(r"[^.\s][^\s]*\.[^\s]+", key):
+                if not re.fullmatch(r"[^.\s][^.\s]*\.\S+", key):
                     self.err(doc_id, f"{where}: an open key is an exposeId and a path joined by dots, with no white space")
                 if not any(isinstance(e, str) and key.startswith(e + ".") for e in emit_ids):
                     self.err(doc_id, f"{where}: the key does not start with the exposeId of an emit of spec.emits[] and a dot (has: {emit_ids})")

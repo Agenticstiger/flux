@@ -6,7 +6,8 @@ validated under 0.5.5 validates under 0.6.0 (regression-asserted): the 0.6.0
 file differs from 0.5.5 in its `$id`, the version its description names, the
 `fluxVersion` window, and the two new members of the Simulation spec with the
 definitions they use. A request without a window is decided exactly as under
-0.5.5.
+0.5.5. The FLUID 0.7.7 preview moves to a newer pin, which only adds: every
+0.7.7 contract the old pin accepted is accepted.
 
 ## `flux-schema-0.6.0.json`
 
@@ -74,3 +75,30 @@ definitions they use. A request without a window is decided exactly as under
 - `flux_spec.enforce` and `scripts/enforce.py` implement the window.
   `tests/enforcement-vectors.json` moves to `vectorsVersion` 0.6.0; its 37
   vectors are unchanged and 18 new ones cover the window.
+
+## The FLUID 0.7.7 preview
+
+- `vendor/fluid-preview/fluid-schema-0.7.7.json` moves from
+  `Agenticstiger/forge-cli` commit `471c2602bfb1649044fc58fcf2cd0115fa2b6028`
+  to `25581199579097d61ed0d79fc3ea04e4893d8341`, sha256
+  `866455c0a581e39ecab627f28d8d59764f28814f6ef646c3c7e8d6c437e33627`
+  (`vendor/fluid-preview/pins.json`). It was re-pinned with
+  `scripts/sync-fluid-preview.py --repin`, and CI still re-creates the file
+  from its pin and fails on any byte difference.
+- One forge-cli change reaches the vendored schema, forge-cli #1177
+  (`25581199`), and it only adds:
+  - a relationship may carry `minChildren`, the least number of rows of the
+    declaring expose that each row of the target has (an integer from 0, 0
+    by default);
+  - a natural entity's `lifecycle` may carry `transitions`, the
+    `{column, from, to}` moves a tracked column may make between consecutive
+    versions;
+  - a contract may carry a top-level `privacy` block, the owner's rules for a
+    release of its records: the privacy `unit` (an expose and an optional key
+    column), `maxRho` (above 0, at most 1), `formalDpRequired`, `minimumCell`
+    (at least 10) and `sensitiveColumns`.
+- Every 0.7.7 contract the old pin accepted is accepted, so the move refuses
+  no pack that 0.5.5 made. It does not reset the window (VERSIONING.md,
+  FLUID previews). The regression suite gains 10 preview checks: five forms
+  the new pin accepts and the old one refused, and five it refuses and says
+  where.

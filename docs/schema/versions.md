@@ -34,8 +34,8 @@ vendored by this release: the releases **0.7.3, 0.7.4, 0.7.5, 0.7.6**, and the
 exact pin `"0.7.7"` selects it: a range such as `^0.7.3` never does. Widening
 the window is additive; narrowing it is breaking.
 
-Since 0.5.5 the preview is pinned to forge-cli commit `471c2602`; 0.5.3 and
-0.5.4 pinned it to `e88301f7`. A preview can change when its pin moves, and
+Since 0.6.0 the preview is pinned to forge-cli commit `25581199`; 0.5.5
+pinned it to `471c2602`, and 0.5.3 and 0.5.4 to `e88301f7`. A preview can change when its pin moves, and
 each move changed what it accepts: the
 [changelog](/flux/schema/changelog) lists what a 0.7.7 contract may now carry
 and what is refused.

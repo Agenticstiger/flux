@@ -1,5 +1,5 @@
 ---
-description: "Proposed RFC-11: a Simulation runs forward on a clock as a living clone, with a record any tool can verify offline: tick leaves, a Merkle tree head, checkpoints, a bounded entries log and an outcome store. It amends RFC-04 with a budget window for clones."
+description: "RFC-11, partly shipped in 0.6.0: a Simulation runs forward on a clock as a living clone, with a record any tool can verify offline: tick leaves, a Merkle tree head, checkpoints, a bounded entries log and an outcome store. It amends RFC-04 with a budget window for clones."
 ---
 
 # RFC-11: A clock, a living clone and its record
@@ -8,7 +8,7 @@ description: "Proposed RFC-11: a Simulation runs forward on a clock as a living 
 
 | | |
 |---|---|
-| Status | Proposed (2026-11-29) |
+| Status | Partly shipped in 0.6.0: `spec.clock`, `spec.clone` and the RFC-04 budget window. The record is proposed (2026-11-29). |
 | Changes | `Simulation.spec.clock` and `Simulation.spec.clone`, with its `open` and `agentic` blocks, are added. A normative record for a running clone is defined: the tick leaf, the tree head, the checkpoint header, the entries record and the outcome store. RFC-04 gains a budget window for clones. |
 | Depends on | RFC-02 (the extension port), RFC-04 (the enforcement decision) |
 | Lands in | 0.6.0, additively. `spec` is closed, so the new members need a minor release; every 0.5.x document stays valid and means what it meant. |

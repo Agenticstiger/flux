@@ -38,6 +38,12 @@ request without a window is decided as before.
 - `$id` → `flux-schema-0.6.0.json`; `flux-schema-latest.json` aliases 0.6.0;
   UI hints regenerate as `flux-ui-hints-0.6.0.json`. The bundle manifest keeps
   its 0.5.0 file.
+- The 0.7.7 preview is re-pinned from forge-cli commit `471c2602` to
+  `25581199`, whose schema forge-cli #1177 wrote. A 0.7.7 contract may now
+  give a relationship `minChildren`, a natural entity's `lifecycle` its
+  `transitions`, and the contract a top-level `privacy` block. The new pin
+  refuses nothing the old pin accepted, and the move does not reset the
+  window (VERSIONING.md, FLUID previews).
 
 ## 0.5.4 → 0.5.5
 

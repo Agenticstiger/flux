@@ -19,9 +19,10 @@ conformant gate implements:
 decide(agentPolicy, request) -> decision
 ```
 
-The request is `{model, useCase, purpose?, tokens}`; the decision is
-`{allow, reasonCode, reason, policyDigest, request}`. Checks run in a fixed
-order and **the first failure wins**:
+The request is `{model, useCase, purpose?, tokens, window?}`; the decision is
+`{allow, reasonCode, reason, policyDigest, request}`, and an allowed call that
+carried a window adds `windowRemaining`. Checks run in a fixed order and **the
+first failure wins**:
 
 | Order | Reason code | Fires when |
 |---|---|---|
@@ -32,6 +33,7 @@ order and **the first failure wins**:
 | 4 | `USE_CASE_NOT_ALLOWED` | `allowedUseCases` is declared and the use case is absent |
 | 5 | `PURPOSE_REQUIRED` | `purposeLimitation` is on (**default true**) and no purpose was given |
 | 6 | `TOKEN_BUDGET_EXCEEDED` | tokens exceed the effective budget |
+| 7 | `WINDOW_BUDGET_EXCEEDED` | the request carries `window` and `window.spent` plus tokens exceeds the policy's `tokenBudget` (since 0.6.0) |
 
 Three properties turn "implementable" into "portable", and each exists because
 a plausible gate gets it wrong:
@@ -65,7 +67,7 @@ overrides permit** are exactly the semantics of
 [Cedar](https://docs.cedarpolicy.com/auth/authorization.html) and
 [Open Policy Agent](https://www.openpolicyagent.org/). FLUX diverges in one
 place — Cedar's `diagnostics.reason` lists the policy ids that matched, which
-suits a general policy language; FLUX has a fixed five-check contract, so a
+suits a general policy language; FLUX has a fixed, ordered set of checks, so a
 closed `reasonCode` enum is what makes conformance mechanically testable.
 
 **Skills narrow, never widen.** When a call is made through a skill binding,
@@ -85,7 +87,8 @@ document that authorised it *and* see what actually applied.
 
 The vectors are published:
 [`tests/enforcement-vectors.json`](https://github.com/Agenticstiger/flux/blob/main/tests/enforcement-vectors.json),
-37 cases pinning `allow`, `reasonCode` **and** `policyDigest` (a policy RFC 8785
+55 cases (37 since 0.5.0, and 18 for the budget window since 0.6.0) pinning
+`allow`, `reasonCode` **and** `policyDigest` (a policy RFC 8785
 cannot write has none) across allow paths, every deny code, budget boundaries,
 skill narrowing (including a skill that tries to *widen*), malformed requests,
 off-spec policies, normalisation evasions, canonicalisation, and the

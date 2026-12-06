@@ -6,7 +6,7 @@ description: "The nine vNext RFCs, each with the gap it closes, what shipped and
 
 Each RFC closes a specific gap between the 0.3.x core and what the most
 advanced implementations already do. **All nine are shipped as of 0.5.0**
-(RFC-08's LSP specification remains open). RFC-10 and RFC-11, at the end of this page, are proposed. Status: ✅ shipped · ◐ partial.
+(RFC-08's LSP specification remains open). RFC-10, at the end of this page, is proposed, and RFC-11 is partly shipped in 0.6.0. Status: ✅ shipped · ◐ partial.
 
 ## RFC-01 — Trait distributions as first-class sampling ✅ shipped in 0.4.0
 
@@ -94,7 +94,7 @@ and an off-spec policy is `INVALID_POLICY` rather than a lenient reading. A
 meta-test asserts six deliberately-broken gates **fail** the suite. See
 [Runtime & Evidence](/flux/concepts/runtime).
 
-**Amended by RFC-11 (proposed):** for a living clone, a request may carry the tokens already spent in its budget
+**Amended by RFC-11, shipped in 0.6.0** ([schema](https://agenticstiger.github.io/flux/schema/flux-enforcement-0.6.0.json)): for a living clone, a request may carry the tokens already spent in its budget
 window, and a new last check, `WINDOW_BUDGET_EXCEEDED`, caps each window's total. A request without it is decided as
 before. See [RFC-11](/flux/roadmap/rfc-11-living-clone#rfc-04-amended-a-budget-window-for-clones).
 
@@ -201,14 +201,14 @@ twin's builders need record access.
 and a fifth calibration target, `response`. See
 [RFC-10](/flux/roadmap/rfc-10-playback-source).
 
-## Proposed: RFC-11, a clock, a living clone and its record
+## RFC-11, a clock, a living clone and its record ◐ partly shipped in 0.6.0
 
 *Simulation · runtime · evidence*
 
 **Gap:** a Simulation describes a world up to the end of its history and stops. Nothing says how to run it forward,
 what may change it while it runs, or what a running world leaves behind that a second tool could verify offline.
 
-**Proposed:** `spec.clock` with a fixed-length `tick`, and `spec.clone` with the streams it sends, an `open` block of
-bounded parameters any author may change and an `agentic` block for the model-assisted mode; a normative record of
-tick leaves under an RFC 9162 Merkle tree head, a checkpoint header, an entries log and an outcome store; and a
-budget window for RFC-04. See [RFC-11](/flux/roadmap/rfc-11-living-clone).
+**Shipped in 0.6.0:** `spec.clock` with a fixed-length `tick`, `spec.clone` with the streams it sends, an `open` block
+of bounded parameters any author may change and an `agentic` block for the model-assisted mode, and the budget window
+for RFC-04. **Proposed:** a normative record of
+tick leaves under an RFC 9162 Merkle tree head, a checkpoint header, an entries log and an outcome store. See [RFC-11](/flux/roadmap/rfc-11-living-clone).

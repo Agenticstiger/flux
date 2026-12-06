@@ -88,6 +88,9 @@ def field_rows(props, required, prefix=""):
         path = f"{prefix}{name}"
         req = "**yes**" if name in required else "no"
         desc = (node.get("description") or "").split(". ")[0].rstrip(".")
+        # A description is text, not markup: the site renders this page as a Vue
+        # template, where a bare <word> opens an element and fails the build.
+        desc = desc.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         rows.append((path, type_label(raw), req, constraints(raw), desc))
         inner = node.get("properties")
         if inner:

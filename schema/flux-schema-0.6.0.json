@@ -1469,7 +1469,7 @@
                     "type": "object",
                     "minProperties": 1,
                     "propertyNames": {
-                      "pattern": "^[^.\\s][^\\s]*\\.[^\\s]+$"
+                      "pattern": "^[^.\\s][^.\\s]*\\.\\S+$"
                     },
                     "additionalProperties": {
                       "type": "object",
