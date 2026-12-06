@@ -226,7 +226,7 @@ same bundle — enforced by the [offline validator](/flux/schema/anatomy#the-off
 | Field | Type | Required | Constraints | Description |
 |---|---|---|---|---|
 | `worldRef` | `ref` | **yes** |  | A reference to the id of another document in the same bundle (same grammar as identifier) |
-| `fidelity` | enum | no | `deterministic`, `stochastic`, `agentic`; default `deterministic` | Escalating fidelities: deterministic (pure function of seed), stochastic (seed sweep -> distribution), agentic (model-backed actors under agentPolicy) |
+| `fidelity` | enum | no | `deterministic`, `stochastic`, `agentic`; default `deterministic` | Escalating fidelities: deterministic (pure function of seed), stochastic (seed sweep -&gt; distribution), agentic (model-backed actors under agentPolicy) |
 | `seed` | `integer` | no |  | Overrides the World seed for this run |
 | `sweep` | `object` | no |  | Stochastic mode: sweep seeds baseSeed..baseSeed+runs-1; each run remains independently replayable |
 | `sweep.runs` | `integer` | **yes** | min 2 |  |
@@ -258,7 +258,7 @@ same bundle — enforced by the [offline validator](/flux/schema/anatomy#the-off
 | `clone` | `object` | no |  | The shape of a world that streams forward past the end of its history: which emits it streams, how long a scoring window is, what may change while it runs, and, only with fidelity agentic, how a model is asked |
 | `clone.streams` | array of `string` | **yes** | minItems 1; unique | The emits the clone streams, by exposeId; each is one of this Simulation's emits[] (validator-enforced) |
 | `clone.window` | `tickDuration` | no |  | The length of a scoring window, a whole number of ticks |
-| `clone.open` | `object` | no | minProperties 1 | Each parameter an author may change while the clone runs, keyed <exposeId>.<path>, where the path is the implementation's name for a parameter of that emit |
+| `clone.open` | `object` | no | minProperties 1 | Each parameter an author may change while the clone runs, keyed &lt;exposeId&gt;.&lt;path&gt;, where the path is the implementation's name for a parameter of that emit |
 | `clone.agentic` | `object` | no |  | The shape a document may declare for how a model is asked while a clone runs |
 | `clone.agentic.endpoint` | `string` | **yes** |  | http:// with a literal loopback address, 127.0.0.1 or [::1], and a port from 1 to 65535, with no path |
 | `clone.agentic.budgetWindow` | `tickDuration` | **yes** |  | The window over which the calls' tokens are summed against agentPolicy.tokenBudget; a whole number of ticks (validator-enforced) |
