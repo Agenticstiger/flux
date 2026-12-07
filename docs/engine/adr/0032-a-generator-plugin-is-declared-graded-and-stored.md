@@ -12,6 +12,8 @@ every byte and every digest.
 
 **Amended 2026-11-24:** shipped in 0.10.0, and now Accepted.
 
+**Amended 2026-11-29:** a plugin runs in a sandboxed worker, and a `P4` account is recomputed and added to the ledger of its records (see the last amendment).
+
 ## Context
 
 The engine draws every row of a run itself, from its kernel's streams, so a run replays to the same
@@ -265,3 +267,27 @@ output is checked and written by the engine.
   values would cross a process boundary, and the checks of section 5 would stay.
 - Per-column grading (ADR 0020 section 6): a plugin's grade would then bind only the columns it
   generates.
+
+## Amendment of 2026-11-29: the plugin runs in a sandboxed worker, and its account is recomputed
+
+- Section 8 no longer holds. A plugin runs in a worker process that the operating system confines before any of its
+  code runs, and the engine talks to it over two pipes in bounded frames: [ADR 0042](./0042-generator-plugins-run-in-a-sandboxed-worker.md).
+  The checks of section 5 stay, and run on every value the worker returns.
+- A `P4` account is no longer checked for its form alone. Its events are recomputed and its loss joins the ledger of
+  its records, beside the pinned profile's release: [ADR 0041](./0041-one-privacy-ledger-per-set-of-records.md).
+- A model's bytes are read from a store the person names, by size and then digest, and handed to the worker:
+  [ADR 0040](./0040-an-artefact-store-read-by-size-then-digest.md).
+
+## Amendment of 2026-12-02: the members a P4 account adds for the ledger
+
+- A `P4` account may state `event` (one event of [ADR 0041](./0041-one-privacy-ledger-per-set-of-records.md) section
+  2's vocabulary) with `privacyUnit` (`{expose, follows}`, each followed relationship written
+  `<parent table>/<child table>`), and beside them `groupSize`, `records` (the owner's identifier for the set of
+  records) and `ledger` (the release digests the model was charged with, each once). The engine recomputes the event,
+  and the loss joins the ledger of its records.
+- An account that states no `event` keeps its form check and its grade, and enters no total: a run that rests on it
+  meets no floor of `P3` or `P4`.
+- An account that names the pinned profile's records and does not list the pinned profile's release, lists a
+  pinned profile whose account is partial, or lists the pinned profile's release and names other records, is refused (`FLX-4006`) when the run must meet a floor of `P3` or `P4`;
+  otherwise `EVIDENCE.md` says the run's ledger could not be composed. An account that names records beside a pinned
+  profile that names none is composed with it.

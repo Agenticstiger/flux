@@ -59,7 +59,9 @@ These rules shape the assumptions:
   levels for this purpose. A statistic grouped by a number column of the profile (format
   `1-3-0`) is listed as unused: a number column publishes bins, not levels.
 - A table the profile publishes whole under `references` (format `1-3-0`) is written as a
-  reference expose: `reference: true` and nothing else, so its rows are the published ones. A
+  reference expose when the contract's own expose declares `policy.classification: Public`:
+  `reference: true` and nothing else, so its rows are the published ones. Any other such table is
+  generated from its statistics. A
   foreign key into it declares the levels the profile counts it over (the child rows of each
   catalogue row). It does so when they are keys of the catalogue. A foreign key whose statistic is over
   other values declares none. So it picks a catalogue row uniformly, and its statistic is
@@ -88,7 +90,11 @@ These rules shape the assumptions:
   per parent is the published one, class for class, for a key of any type. The class of parents
   with no child is read as published, a zero included. A relationship the profile marks
   `structural: [childless]` (the source enforces at least one child per parent) is written as
-  `minChildren: 1`, and its class of none takes no weight. `orphan` is listed as checked, since
+  `minChildren: 1`, and its class of none takes no weight. A relationship the contract gives
+  `minChildren` gets it with every profile: with a histogram, the classes below it take no weight;
+  with none, or no relationship entry, the entry's `children` are the children per parent the
+  foreign key's spread draws, the parents below the minimum raised to it (a `one_to_one`
+  relationship, a key that is not a whole number, or an emit projected from a history gets the minimum alone). `orphan` is listed as checked, since
   every foreign key finds its parent. A `one_to_one` relationship is laid out the same way, with `levels: ["0", "1"]` weighted by the
   profile's classes of none and of one. A histogram with parents in a class above one keeps the
   spread, and `init` says so in a note. A relationship the layout cannot place keeps the

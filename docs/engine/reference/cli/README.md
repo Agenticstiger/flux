@@ -32,6 +32,9 @@ fluxsim explain FLX-3105
 | [`fluxsim verify`](./verify.md) | golden regression + row conformance + RFC-04 + fidelity |
 | [`fluxsim ship`](./ship.md) | the fidelity gate, then the evidence pack |
 | [`fluxsim replay`](./replay.md) | re-execute a recorded plan; assert its digest |
+| [`fluxsim sample`](./sample.md) | sample a FLUID contract's ports from its text alone |
+| [`fluxsim clone`](./clone.md) | run a recorded world forward on a clock: up, status, pause, resume, speed, stop, start, step, replay, verify, export, fork, gc, try, tui |
+| [`fluxsim mcp`](./mcp.md) | serve the living clones under a project to an MCP client |
 | [`fluxsim story`](./story.md) | one entity's history, read from a committed run |
 | [`fluxsim calibrate`](./calibrate.md) | declared-scorecard calibration for a Playback |
 | [`fluxsim accuracy`](./accuracy.md) | outcome-accuracy gate: register, score, record |
@@ -57,6 +60,7 @@ With `--json` every command prints one document of the same shape, so a caller n
 
 ```json
 {
+  "formatVersion": "1.3",
   "stage": "validate",
   "exitCode": 0,
   "ok": true,
@@ -66,6 +70,8 @@ With `--json` every command prints one document of the same shape, so a caller n
 ```
 
 `artifacts` is the command's own output. `error` is `null` on success, otherwise `{"code": "FLX-nnnn", "message": "..."}`, where `code` is `null` for a failure with no catalogued code. A usage error is an envelope too, with `exitCode` 2.
+
+`formatVersion` is the version of this shape, `major.minor`: a minor version only adds keys, a major version is the only one that removes, renames or retypes one. Reject a document whose major version you do not know, and ignore keys you do not recognise. The result of each of `validate`, `plan`, `apply`, `run`, `verify`, `ship`, `replay` and `sample` has a JSON Schema; [RESULT-SPEC](../../spec/RESULT-SPEC.md) states the rules and lists them.
 
 One command tells its output differently. `fluxsim story --json` prints a story it tells as JSON lines, one object per row, and no envelope, because the rows are the output; a story it refuses is the envelope above, with `exitCode` 1.
 
@@ -88,5 +94,6 @@ When the reader closes the pipe after the command has finished its work, fluxsim
 | `FLUX_ZONE` | The run's declared zone for sovereignty checks, used when `--zone` is not given. |
 | `FLUX_DEBUG` | Any non-empty value prints the traceback of an unexpected failure. |
 | `FLUX_NO_PROGRESS` | Any non-empty value silences the progress lines and the `next:` hints that a terminal otherwise gets on stderr. |
+| `FLUX_CHECK_MEMOS` | Any non-empty value makes every value the generator kept for reuse be built again and compared, and stops the run naming the memo if the two differ. A check of the engine itself, off by default and slower; the rows and every digest are the same either way. |
 
 [All error codes](../errors/README.md)

@@ -38,22 +38,21 @@ plan, the receipt, the seam attestation, the lineage), a manifest, and the repor
 
 ```console
 $ tar tzf out/demo.flux.tgz | grep -E 'EVIDENCE|manifest|seam-attestation'
-demo/.flux/runs/205ba6e504c40820/EVIDENCE.md
-demo/.flux/runs/205ba6e504c40820/seam-attestation-payment_recovery_moment.json
 demo/flux-manifest.json
 demo/run/EVIDENCE.md
 demo/run/seam-attestation-payment_recovery_moment.json
 ```
 
-The run is in the archive twice. `run/` is the copy `ship` makes on purpose. `.flux/runs/`
-is there because the example ran inside the bundle directory, so the state directory was
-packed with the bundle; pass `--state-dir` outside the bundle if you want it left out.
+The run is in the archive once, under `run/`. Ship leaves the state directory out of the pack.
 
 A run whose Simulation pins a profile, shipped with `--profile`, also carries
 `run/scorecard.json`: the run's scores against that profile, per property, per table, per
 dimension and overall, how much of the contract those scores cover, any declared
 thresholds, and the shape flags of every profiled column ([SCORECARD-SPEC.md](../spec/SCORECARD-SPEC.md)). The pack holds the bytes `ship`
 computed: the scores the gate decided on, and beside them the shape flags, which gate nothing.
+A run whose Simulation pins no profile carries `run/scorecard.json` too when its bundle declares a
+property to score: the run's scores against what the bundle declares, which inform and withhold
+nothing by themselves.
 
 A run whose Simulation declares a parameter register also carries
 `run/parameter-register.json`: every number the register counts, each with what it rests on, a

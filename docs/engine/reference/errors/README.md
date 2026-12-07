@@ -49,6 +49,8 @@ A failure the engine can name carries an `FLX-nnnn` code. The thousands digit sa
 | [FLX-2121](./FLX-2121.md) | a story --key names no row of the expose, or is not a key it can read |
 | [FLX-2122](./FLX-2122.md) | the receipt and the plan of a run directory disagree |
 | [FLX-2123](./FLX-2123.md) | a committed run directory holds a file the run does not account for |
+| [FLX-2124](./FLX-2124.md) | the run's output leaves a parent with fewer children than the contract's minChildren |
+| [FLX-2125](./FLX-2125.md) | the scorecard cannot be written where it was asked to go |
 | [FLX-2201](./FLX-2201.md) | run touched a seed-tree path the plan did not anticipate |
 | [FLX-2202](./FLX-2202.md) | seed-tree input outside its declared domain |
 | [FLX-2301](./FLX-2301.md) | the run's cast does not resolve |
@@ -89,6 +91,8 @@ A failure the engine can name carries an `FLX-nnnn` code. The thousands digit sa
 | [FLX-3123](./FLX-3123.md) | a generator plugin's run is committed from its stage, never generated again |
 | [FLX-3124](./FLX-3124.md) | a generator plugin could not be loaded |
 | [FLX-3125](./FLX-3125.md) | a date or timestamp column publishes one value the engine cannot yet write on every row |
+| [FLX-3126](./FLX-3126.md) | no sandbox can be applied to a generator plugin on this machine |
+| [FLX-3127](./FLX-3127.md) | a generator plugin's sandboxed worker failed |
 | [FLX-3201](./FLX-3201.md) | row carries a column the expose does not declare |
 | [FLX-3202](./FLX-3202.md) | row is missing a required column |
 | [FLX-3203](./FLX-3203.md) | positional row does not match the declared column count |
@@ -102,6 +106,22 @@ A failure the engine can name carries an `FLX-nnnn` code. The thousands digit sa
 | [FLX-3403](./FLX-3403.md) | the related tables cannot be generated as declared |
 | [FLX-3404](./FLX-3404.md) | --shard is not a share of a run |
 | [FLX-3405](./FLX-3405.md) | --scale is not a usable size |
+| [FLX-3406](./FLX-3406.md) | a continued history takes more steps in one tick than the cap allows |
+| [FLX-3407](./FLX-3407.md) | a clone's record and its recomputation disagree |
+| [FLX-3408](./FLX-3408.md) | a clone directory cannot be used |
+| [FLX-3409](./FLX-3409.md) | a clone's checkpoint does not hold |
+| [FLX-3410](./FLX-3410.md) | the text is not a FLUID contract fluxsim sample can read |
+| [FLX-3411](./FLX-3411.md) | the contract has no port by that name |
+| [FLX-3412](./FLX-3412.md) | a column's type is one fluxsim sample does not make values for |
+| [FLX-3413](./FLX-3413.md) | a column declares a constraint fluxsim sample cannot honour |
+| [FLX-3414](./FLX-3414.md) | a sample request is past a published bound |
+| [FLX-3415](./FLX-3415.md) | the protected view cannot be computed |
+| [FLX-3416](./FLX-3416.md) | the contract holds a $ref, which fluxsim sample does not follow |
+| [FLX-3417](./FLX-3417.md) | the sample's deadline passed |
+| [FLX-3418](./FLX-3418.md) | the contract has no port to sample |
+| [FLX-3419](./FLX-3419.md) | an option of the sample request is not usable |
+| [FLX-3420](./FLX-3420.md) | a regex rule costs more steps per value than fluxsim sample spends |
+| [FLX-3421](./FLX-3421.md) | --events names a file that cannot be written as a progress log |
 | [FLX-3501](./FLX-3501.md) | a sink needs an optional extra that is not installed |
 | [FLX-3502](./FLX-3502.md) | a value has no exact representation in the sink's format |
 | [FLX-3503](./FLX-3503.md) | the data read back is not the stream it is read as |
@@ -194,6 +214,10 @@ A failure the engine can name carries an `FLX-nnnn` code. The thousands digit sa
 | [FLX-3714](./FLX-3714.md) | a consumer query holds a LIKE pattern of more than 512 characters |
 | [FLX-3715](./FLX-3715.md) | a consumer query or registry derives more requirements than the engine reads |
 | [FLX-3716](./FLX-3716.md) | a calibrated parameter declares a held-out gap larger than its tolerance |
+| [FLX-3800](./FLX-3800.md) | a store descriptor is not one the engine accepts |
+| [FLX-3801](./FLX-3801.md) | a blob of the artefact store fails a read check |
+| [FLX-3802](./FLX-3802.md) | the artefact store cannot be written as it stands |
+| [FLX-3803](./FLX-3803.md) | the bytes of a store blob are not a body its media type defines |
 
 ## 4000: governance/sovereignty
 
@@ -204,11 +228,28 @@ A failure the engine can name carries an `FLX-nnnn` code. The thousands digit sa
 | [FLX-4003](./FLX-4003.md) | decision record does not satisfy the RFC-04 decision contract |
 | [FLX-4004](./FLX-4004.md) | cumulative token spend exceeds the effective budget across calls |
 | [FLX-4005](./FLX-4005.md) | the run's grade is below the minimum a column's sensitivity sets |
+| [FLX-4006](./FLX-4006.md) | a ledger entry's event is one the engine cannot recompute |
+| [FLX-4007](./FLX-4007.md) | a ledger entry is stated at a unit the ledger cannot convert |
+| [FLX-4008](./FLX-4008.md) | a stated epsilon is below what the engine recomputes |
+| [FLX-4009](./FLX-4009.md) | the ledger's delta cannot be split |
+| [FLX-4010](./FLX-4010.md) | a release or a run's ledger spends more than the records' budget |
+| [FLX-4011](./FLX-4011.md) | a privacy statement does not verify |
 | [FLX-4101](./FLX-4101.md) | fidelity: agentic declared without the agentic extension installed |
 | [FLX-4102](./FLX-4102.md) | skill binding is not permitted by the document's agentPolicy |
 | [FLX-4103](./FLX-4103.md) | fidelity: stochastic declared with no sweep executor available |
 | [FLX-4104](./FLX-4104.md) | Simulation.spec.fidelity names a value this engine does not recognise |
+| [FLX-4105](./FLX-4105.md) | a command needs the flux-engine-agentic distribution, which is not installed or was refused |
+| [FLX-4106](./FLX-4106.md) | a model server endpoint is not a literal loopback address |
+| [FLX-4107](./FLX-4107.md) | the model probe's port list is not valid |
+| [FLX-4108](./FLX-4108.md) | a model lock is not valid |
+| [FLX-4109](./FLX-4109.md) | a file a model lock names does not match the lock or cannot be read safely |
 | [FLX-4110](./FLX-4110.md) | no jurisdiction is known for a market |
+| [FLX-4111](./FLX-4111.md) | a model named as local/&lt;name&gt;@&lt;digest&gt; is not in the model lock |
+| [FLX-4112](./FLX-4112.md) | the input of fluxsim models lock is refused |
+| [FLX-4113](./FLX-4113.md) | a model's signature cannot be checked, or does not verify |
+| [FLX-4114](./FLX-4114.md) | an owner's training claim is refused |
+| [FLX-4115](./FLX-4115.md) | an offline kit cannot be built from what was given |
+| [FLX-4116](./FLX-4116.md) | an offline kit fails a check |
 
 ## 5000: numerics
 
@@ -310,4 +351,5 @@ A failure the engine can name carries an `FLX-nnnn` code. The thousands digit sa
 |---|---|
 | [FLX-8001](./FLX-8001.md) | the ship gate withheld the bundle |
 | [FLX-8002](./FLX-8002.md) | the fidelity record is malformed or its signature does not verify |
+| [FLX-8003](./FLX-8003.md) | the committed slice's records would travel in the evidence pack |
 | [FLX-8030](./FLX-8030.md) | generated evidence prose contains a reserved word |

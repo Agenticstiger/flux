@@ -28,6 +28,13 @@ declare only a range, or bins with `binWeights`; a column of a several-column ke
 Rows are produced in `rowIndex` order; the number of rows is declared (`extensions["com.agentics.flux/1"].emits[<exposeId>].rows`,
 §2; default = population size when the emit is scenario-driven).
 
+**A key's range is closed.** The range of a one-column key, `range: { min, max }`, holds the grid points from `min`
+to `max` (the grid points of KERNEL-SPEC section 8.2, with both ends included), so `min == max` is a range of one key. A table whose key holds one
+key has one row: it generates that key, and every foreign key that points at it takes it. A key range with `max` below
+`min` is `FLX-5030`, and a table of more rows than its key has grid points is `FLX-3403`, as both were. This is the rule
+of a key's range. The range of any other column keeps its rule: `max` is above `min`, and a range that is empty or
+inverted is `FLX-5030`.
+
 **Two row sources, and the declaration picks.** The generator above runs for an emit whose extension block
 declares a `fidelity` block: declared statistics decide every value, and the fidelity check is specified over
 them. An emit that declares no block is **scenario-driven**: its rows are the run's own moments, and one detector
@@ -128,7 +135,8 @@ violate (EXPR-SPEC-2.md §7). The setting for a rule's violations that EXPR-SPEC
 step; until then a violation's candidates are drawn from the column's own statistics. `rules` holds the emit's
 FLUX-side rules, a list of entries that each name their `language` (EXPR-SPEC-2.md §1).
 
-`reference: true` makes the emit a reference expose: its rows are the rows the pinned profile publishes for it
+`reference: true` makes the emit a reference expose, which the contract's own expose must declare public
+(`policy.classification: Public`, refused otherwise with `FLX-3105`): its rows are the rows the pinned profile publishes for it
 (`references`, PROFILE-SPEC.md §5b), one per published row in published order, each cell read as its contract
 column's type (a number as canonical decimal text, a date as `YYYY-MM-DD`, a timestamp as its milliseconds, a bool
 as `true` or `false`, a string as stored, `null` as NULL). The block carries no other key, the Simulation pins a
