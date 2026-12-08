@@ -30,7 +30,7 @@ These examples write the pack beside the bundle directory, so that directory kee
 ```console
 $ fluxsim ship . --run-id 205ba6e504c40820 -o ../out
 [ok] packed ../out/demo.flux.tgz
-     profile=core documents=9 files=38
+     profile=core documents=9 files=24
      merkleRoot=sha256:...
      archive sha256:...
      in-toto statement: ../out/demo.attestation.json
@@ -49,7 +49,6 @@ demo.flux-manifest.json
 demo.flux.tgz
 demo.runtime-evidence.json
 $ tar tzf ../out/demo.flux.tgz | grep -E 'EVIDENCE|manifest'
-demo/.flux/runs/205ba6e504c40820/EVIDENCE.md
 demo/flux-manifest.json
 demo/run/EVIDENCE.md
 ```
@@ -195,6 +194,9 @@ Ship without a slice. The gate withholds the emit and writes nothing.
 $ fluxsim ship . --run-id $(ls -t .flux/runs | head -1) -o ../out-a   # exit 1
 withheld: payment_recovery_moment
   - committed-slice.present: payment_recovery_moment declares a fidelity block; ship needs --committed-slice for it
+scorecard: overall 1 against what the bundle declares (covers 1 of 4 columns, 0 of 0 relationships)
+  dimensions: structure 1; not measured: marginals, joint, crossTable, temporal, invariants, queries, defects
+  table payment_recovery_moment: 1 (1 of 2 properties scored, 1 censored); covers 1 of 4 columns, 0 of 0 relationships
 nothing was written to the output directory
 FLX-8001: withheld payment_recovery_moment: committed-slice.present: ...; to fix: pass --committed-slice, ...
 more: fluxsim explain FLX-8001  https://agenticstiger.github.io/flux/engine/reference/errors/FLX-8001.html
@@ -217,6 +219,9 @@ $ fluxsim ship . --run-id $(ls -t .flux/runs | head -1) -o ../out-a --committed-
 withheld: payment_recovery_moment
   - properties.outcomes: 1 of 2 declared properties are outside their margins
   - property 000:mean:amount (mean of amount): outside the declared margin ...
+scorecard: overall 1 against what the bundle declares (covers 1 of 4 columns, 0 of 0 relationships)
+  dimensions: structure 1; not measured: marginals, joint, crossTable, temporal, invariants, queries, defects
+  table payment_recovery_moment: 1 (1 of 2 properties scored, 1 censored); covers 1 of 4 columns, 0 of 0 relationships
 nothing was written to the output directory
 FLX-8001: withheld payment_recovery_moment: properties.outcomes: ...; to fix: change the numbers the bundle declares, ...
 more: fluxsim explain FLX-8001  https://agenticstiger.github.io/flux/engine/reference/errors/FLX-8001.html
@@ -255,7 +260,7 @@ $ fluxsim ship . --run-id $(ls -t .flux/runs | head -1) -o ../out-b --signing-ke
 [ok] packed ../out-b/demo.flux.tgz
 ...
 $ tar xzOf ../out-b/demo.flux.tgz demo/run/EVIDENCE.md | grep Signature
-- Signature: this run's fidelity records were signed with a supplied key and checked against the public half of that same key -- self-attested. ...
+- Signature: the fidelity records this ship wrote were signed with a supplied key and checked against the public half of that same key -- self-attested. ...
 ```
 
 To have the gate check against a key a reader already trusts, give `--trust-key` the public half, raw or hex. The record carries it as `publicKey`.
@@ -266,7 +271,7 @@ $ fluxsim ship . --run-id $(ls -t .flux/runs | head -1) -o ../out-c --signing-ke
 [ok] packed ../out-c/demo.flux.tgz
 ...
 $ tar xzOf ../out-c/demo.flux.tgz demo/run/EVIDENCE.md | grep Signature
-- Signature: this run's fidelity records were signed with a supplied key and checked against a trust anchor supplied separately.
+- Signature: the fidelity records this ship wrote were signed with a supplied key and checked against a trust anchor supplied separately.
 ```
 
 A record signed by a different key is withheld.
@@ -276,6 +281,9 @@ $ openssl rand -hex 32 > ../other.key
 $ fluxsim ship . --run-id $(ls -t .flux/runs | head -1) -o ../out-d --signing-key ../other.key --trust-key ../trust.pub --committed-slice payment_recovery_moment=file://$(dirname "$PWD")/slice.ndjson   # exit 1
 withheld: payment_recovery_moment
   - record.signature: the record's signature does not verify against any trusted key
+scorecard: overall 1 against what the bundle declares (covers 1 of 4 columns, 0 of 0 relationships)
+  dimensions: structure 1; not measured: marginals, joint, crossTable, temporal, invariants, queries, defects
+  table payment_recovery_moment: 1 (1 of 2 properties scored, 1 censored); covers 1 of 4 columns, 0 of 0 relationships
 nothing was written to the output directory
 FLX-8001: withheld payment_recovery_moment: record.signature: ...; to fix: ship with the signing key that --trust-key names, ...
 more: fluxsim explain FLX-8001  https://agenticstiger.github.io/flux/engine/reference/errors/FLX-8001.html
@@ -316,7 +324,7 @@ extensions:
         columns: "0.8"
 ```
 
-A shipped pack carries the scores as `run/scorecard.json`, and `EVIDENCE.md` summarises them. A run whose Simulation pins a profile is refused by `ship` without it (`FLX-3109`), and with another profile (`FLX-3110`).
+A shipped pack carries the scores as `run/scorecard.json`, and `EVIDENCE.md` summarises them. A run that pins no profile is scored against what its bundle declares, when the bundle declares a property to score, and its pack carries that scorecard the same way. A run whose Simulation pins a profile is refused by `ship` without it (`FLX-3109`), and with another profile (`FLX-3110`).
 
 ## Say where each number comes from
 

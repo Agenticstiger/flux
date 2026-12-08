@@ -1,24 +1,27 @@
-# Scorecard: normative specification (format 1-5-0)
+# Scorecard: normative specification (format 1-6-0)
 
 A scorecard says how close a run is to the profile its Simulation pins
 (PROFILE-SPEC.md), as exact scores per property, per table, per fidelity
 dimension and for the whole run. `fluxsim verify` and `fluxsim ship` form it
 when the run's plan pins a profile and the profile is handed to them with
-`--profile`. A Simulation can declare thresholds on the scores, and `ship`
+`--profile`. A run that pins no profile is scored against what its bundle
+declares (format `1-6-0`, §5a). A Simulation can declare thresholds on the scores, and `ship`
 withholds a run that misses one. A shipped run carries its scorecard in the
-evidence pack as `run/scorecard.json`.
+evidence pack as `run/scorecard.json`, and `verify` leaves the scorecard it
+forms as `scorecard.json` in the run directory (§5).
 
 Normative files beside this page:
 
-- [`scorecard-1-5.schema.json`](scorecard-1-5.schema.json): the JSON Schema,
+- [`scorecard-1-6.schema.json`](scorecard-1-6.schema.json): the JSON Schema,
   whose `$id` is
-  `https://agenticstiger.github.io/flux/engine/spec/scorecard/1-5-0/FluxScorecard.json`.
+  `https://agenticstiger.github.io/flux/engine/spec/scorecard/1-6-0/FluxScorecard.json`.
   The schema checks the shape; this page says how every number is formed.
+  [`scorecard-1-5.schema.json`](scorecard-1-5.schema.json),
   [`scorecard-1-4.schema.json`](scorecard-1-4.schema.json),
   [`scorecard-1-3.schema.json`](scorecard-1-3.schema.json),
   [`scorecard-1-2.schema.json`](scorecard-1-2.schema.json) and
   [`scorecard-1.schema.json`](scorecard-1.schema.json) are kept beside it for
-  the documents of formats `1-4-0`, `1-3-0`, `1-2-0`, and `1-0-0` and `1-1-0`, which name their own `$id`.
+  the documents of formats `1-5-0`, `1-4-0`, `1-3-0`, `1-2-0`, and `1-0-0` and `1-1-0`, which name their own `$id`.
 - [`scorecard-example.json`](scorecard-example.json): a scorecard of format
   `1-2-0` with a scored, a censored and a refused property, a table with no
   fidelity block, a missed threshold, a coverage floor and a `minCredibility`
@@ -28,7 +31,9 @@ Normative files beside this page:
   gave no share for, and a relationship scored for referential integrity.
   [`scorecard-1-5-example.json`](scorecard-1-5-example.json) is a scorecard of
   format `1-5-0`: a rank correlation compared with a noisy reference, a property grouped by bins and a
-  children-per-parent row grouped by a parent column. The tests validate each against its schema.
+  children-per-parent row grouped by a parent column.
+  [`scorecard-1-6-declared-example.json`](scorecard-1-6-declared-example.json) is a scorecard of format `1-6-0`: a
+  run that pins no profile, scored against what its bundle declares. The tests validate each against its schema.
 
 The scorecard reads the outcomes of the profile path (PROFILE-SPEC.md §7)
 and nothing else. The engine still reads no record of the data a profile
@@ -43,9 +48,10 @@ so one run and one profile give the same bytes everywhere.
 | Key | Holds |
 |---|---|
 | `_producer` | A URI naming the tool that wrote the scorecard. |
-| `_schemaURL` | The schema's `$id`. The format version is part of it. A scorecard names `1-5-0` only when it holds a `rankCorrelation` row or a property row with `groupByBins` (§3), or a children-per-parent row grouped by a parent column; otherwise it names `1-4-0` only when it holds a children-per-parent row or a calendar row (§3), a property row that carries the `sampling` member of its `widening` (§9a), or the `queries` member of the `queries` dimension (§3a), or the top-level `overlay` member; otherwise it names `1-3-0` when it holds a fact or a relationship row (§3) or a property compared with a noisy statistic (§9), and every other scorecard names `1-2-0`, each keeping the bytes that format wrote. |
+| `_schemaURL` | The schema's `$id`. The format version is part of it. A scorecard names `1-6-0` only when it holds the `reference` member or a `skipped` query row (§3a); otherwise it names `1-5-0` only when it holds a `rankCorrelation` row or a property row with `groupByBins` (§3), or a children-per-parent row grouped by a parent column; otherwise it names `1-4-0` only when it holds a children-per-parent row or a calendar row (§3), a property row that carries the `sampling` member of its `widening` (§9a), or the `queries` member of the `queries` dimension (§3a), or the top-level `overlay` member; otherwise it names `1-3-0` when it holds a fact or a relationship row (§3) or a property compared with a noisy statistic (§9), and every other scorecard names `1-2-0`, each keeping the bytes that format wrote. |
 | `run` | `runId`, `planDigest` and `runDigest` of the run scored. |
-| `profile` | `digest`, the pinned profile's `jcs-document` digest. |
+| `profile` | `digest`, the pinned profile's `jcs-document` digest. A scorecard holds exactly one of `profile` and `reference`. |
+| `reference` | Format `1-6-0`, for a run that pins no profile: `{ "kind": "declarations" }`. The properties are scored against what the run's bundle declares (§5a), and the scorecard holds no `profile`. |
 | `overlay` | Format `1-4-0`, only when the Simulation declares a profile overlay (ADR 0030 section 7): `name` and `digest`, the overlay's name and the `jcs-document` digest of its `{name, patch}`. The properties are then scored against the overlaid profile, `MergePatch(profile, patch)`, read by the profile reader at the pinned profile's format, while `profile` still names the pinned profile. The overlay's numbers are a scenario the maintainers wrote, not a measurement, and the privacy grade reads the pinned profile. `ship` and `verify` read the overlay from the plan, which records it. |
 | `met` | Whether every declared threshold is met and every measured `minCredibility` is reached (§4). |
 | `overall` | The run's score (§3). |
@@ -172,7 +178,10 @@ statistic of a column; each says how many rows hold something.
   `censored`, when none does. The outcome is `within` when every check holds on every
   row it covers, and `outside` when any does not, so a single broken key shows as a
   share under 1. The definition of `found` is SDMetrics' `ReferentialIntegrity`
-  (sdv-dev/SDMetrics 0.33.0, MIT), used as a pattern and never as a dependency.
+  (sdv-dev/SDMetrics 0.33.0, MIT), used as a pattern and never as a dependency. The scorecard
+  is the profile-only half of this project's use of SDMetrics, so every version named in this
+  document is 0.33.0; the records half (report properties, version 0.33.1) belongs to the
+  fidelity bench in `docs/accuracy/FIDELITY-BENCH.md`.
 
 **Children per parent (format `1-4-0`).** A third kind of row sits in the table of the
 child, for each relationship the profile describes with a `marginalHistogram/1` of
@@ -318,7 +327,18 @@ A `counted` member holds:
   `withheld` (the profile withheld the cell its rate would come from), `timedOut` or `outOfMemory` (the query
   passed its limit), `crashed` (the query process died), `error` (DuckDB refused the text at execution), each with
   a `reason` that names no value, or `versionsDiffer` (the bundle
-  recorded a sqlglot version other than the one running, so the query is never compared).
+  recorded a sqlglot version other than the one running, so the query is never compared), or `skipped` (format
+  `1-6-0`: the profile the query takes its target from holds a `confidentiality` block (PROFILE-SPEC.md section 5c)
+  and the query reads a transformed column in any form other than a provably relative one: a count or share of rows,
+  a ratio of two quantities of one `scale` family that says `sharedFactor`, an order comparison between two columns of one `shift` family or a `scale` column of such a family set against an average, sum or extreme of a column of its family (a `shift` column against an extreme), with no literal and no arithmetic;
+  every other form is skipped, so the rule fails closed. A query is also skipped when it names an exact figure of a
+  perturbed statistic and carries no tolerance). A skipped row holds no count, rate, target or gap, `met` is `null`, and its `reason` is
+  `names an absolute value of a transformed column <table>.<column>` (`of <table>` when the column cannot be resolved) or `names an exact figure of a perturbed
+  statistic <JSON pointer>`: a column or a pointer, never a value. A skipped query neither meets nor misses a
+  tolerance and is in no share, as a query with no target is. In the dimension's `counts` it is `censored`, not
+  `scored` and not `refused`; the coverage of the run (§3) is of the profile's properties and does not read it.
+  A scorecard that holds a skipped row names `1-6-0`; every other scorecard names the format it named before, byte
+  for byte. [`scorecard-1-6-skipped-example.json`](scorecard-1-6-skipped-example.json) is one.
 - **Targets.** A calibration query's target is the `true` count over `k` of the entry of its name in the
   `queries` section of the profile the bundle pins, per group of its `groupBy` column for profile format
   `1-3-0`. A held-out query's target is read the same way from the profile given to `verify --held-out`, which
@@ -438,7 +458,7 @@ extensions:
   exponent: a string, a YAML number read as an exact decimal, or `0` or `1`.
   A float in a document built some other way, and a bool, are refused.
 - Refused too, because each could only withhold: a block in a Simulation that
-  pins no profile; `mustBeGreaterThan` `1`; an `overall` threshold when no emit
+  pins no profile, in format `1-6-0` as in the formats before it; `mustBeGreaterThan` `1`; an `overall` threshold when no emit
   declares a fidelity property this engine scores, and the same for
   `coverage`; a dimension no property
   kind of this engine is scored in (§3); a dimension no declared fidelity
@@ -506,11 +526,39 @@ says to pass `--profile`. A run whose artifacts do not reproduce
 `run-digest.json` (`FLX-2110`) is not scored at all: its rows are not the
 run's. One emit's records that cannot be read (its fidelity input, its seam
 attestation, a row) refuse that emit, and its table is `refused` on the
-scorecard. A run whose plan pins none has no `scorecard` key. The shape flags (§6) are
+scorecard. A run whose plan pins none is scored against its bundle's declarations when it declares a property to
+score (§5a), and has no `scorecard` key otherwise. The shape flags (§6) are
 in the document and in the lines, and fail nothing unless the plan records a
 shape limit (§4), when more flags than `maxFlags` fail the stage, and the
 scorecard's `met` is false, with a line that counts the flags and names each
 flagged column.
+
+**The scorecard file.** `verify` also writes the scorecard it forms, whether
+the run passes or not, as `scorecard.json` in the run directory: the document
+of `artifacts["scorecard"]` in the bytes `ship` writes (§1), so one run and one
+profile give the same file from either stage and at every `--jobs`.
+`--scorecard-out PATH` writes it there instead and leaves the run directory as
+it was. A run whose plan pins no profile writes the scorecard scored against its
+bundle's declarations (§5a). A verify that forms no scorecard writes none: a run
+whose plan pins a profile and is handed none, a run whose plan pins none and whose
+bundle has no property to score, a sampled verify and a run whose artifacts have
+moved. `ship` accepts a `scorecard.json` it finds in the run directory of a run
+whose plan pins none when its bytes are the ones that scorecard is written as, and
+refuses any other (`FLX-8001`), as it refuses any file of that name where no
+scorecard is formed. The write replaces what the name holds and follows no link.
+`--scorecard-out` is refused before any leg runs when no scorecard would be formed
+for it (a run that pins a profile it was handed none of, or a run that pins none
+whose bundle has no property to score: `FLX-3109`; and a usage error with
+`--sample`), when its directory is a link (`FLX-2118`), and when its name is not a
+regular file, lies inside the state directory or the bundle directory, sits in a
+directory that cannot be written, or sits in a directory the filesystem cannot
+examine (a part of the path that is a file, a loop of links, a name that is too
+long) (`FLX-2125`). The name is checked again just before
+the write, so a path changed while the legs ran is refused too. A write that fails
+for a name given with `--scorecard-out` is `FLX-2125`. The default write into the run
+directory is best effort: when the run directory cannot be written, the write is
+skipped, one note on stderr says so, and the verdict and the exit code are those the
+verify would have had.
 
 **The consumers' queries.** A bundle that declares `consumers` has its queries counted by `verify`
 whether or not the plan pins a profile (§3a): `artifacts["queries"]` holds the `queries` member, and its lines
@@ -520,8 +568,8 @@ refusal (a held-out profile that is not apart, a ceiling flag out of range, a st
 is named by its code, and a threshold declared on `queries` fails the stage when it is not met. `ship`
 counts the queries with the same functions, takes the same three flags, and forms the same dimension in the
 scorecard it gates on, so a threshold on `queries` withholds a ship exactly as it fails `verify`. Without the
-`sql` extra the dimension is `not measured` in both, with the install command. A run that pins no profile forms
-no scorecard, so `ship` counts no query for it.
+`sql` extra the dimension is `not measured` in both, with the install command. The `queries` dimension is not
+scored for a run that pins no profile (§5a), and `ship` counts no query for it.
 
 **`ship`.** A run whose plan pins a profile is refused with `FLX-3109` when
 no profile is handed over, before anything is written. Each emit's recorded
@@ -563,7 +611,7 @@ document so the reader sees every score. A ship that passes writes
 whatever the file holds by the time the directory is copied. The comparison
 with a profile writes no fidelity record, and the scorecard is not signed:
 the pack's manifest digests it with every other file, and a reader who holds
-the profile forms it again with `fluxsim verify --profile`. A fidelity record
+the profile forms it again with `fluxsim verify --profile`, which writes it. A fidelity record
 already in the run directory for an emit this ship gave no committed slice (an
 earlier ship's, say) is packed as the directory holds it: this ship never
 reads it, so `EVIDENCE.md` names it on that emit's line and attributes it to
@@ -571,6 +619,35 @@ no key, and its Signature line speaks only of the records this ship wrote.
 `EVIDENCE.md`'s Fidelity section summarises the scorecard, its shape flags
 included, and "What Was Not Proven" says what it does not show. A shape flag
 withholds only under a declared `maxFlags`.
+
+## 5a. A run that pins no profile (format `1-6-0`)
+
+A run whose plan pins no profile has no profile to be close to, and `--profile` is still refused for it (`FLX-3109`, §5).
+Format `1-6-0` scores such a run against what its bundle declares. The scorecard says so in its `reference` member,
+`{ "kind": "declarations" }`, and holds no `profile`.
+
+- **What is scored.** Each property of the bundle's `fidelity` blocks (SEAM-FIDELITY-SPEC §2) is compared with the
+  statistic that the declarations of its column determine: the statistic of the distribution the declared parameters
+  describe, formed in exact arithmetic as the generator forms its draw (SEAM-FIDELITY-SPEC §1), under the similarity,
+  the tolerance and the rows that §2 and §3 give a profile's. A property that no declaration determines has nothing to
+  score, and its row is `censored`, as a property a profile holds no statistic for is. So is a property of a column
+  whose declared range bound or bin edge is not a point of the column's own grid (a whole number for an integer
+  column, a multiple of 10^-scale for a decimal one): the draw rounds it onto the grid, so the points the declaration
+  names are not the ones drawn. Only the properties of the
+  fidelity blocks are scored: no fact row and no relationship row is formed, since each reads a profile, and the
+  `invariants`, `crossTable` and `queries` dimensions are not scored.
+- **What it means.** The score measures how close the run is to the assumptions its bundle declares, and not to any
+  data. It is no claim about a source. Its `coverage` says how much of the contract the declarations let it score, and
+  its dimensions and its thresholds are those of §3 and §4. Its shape flags are reported as `not checked`,
+  since §6 reads the count tables of a profile and a run that pins none has none to read.
+- **Thresholds.** A Simulation's `scorecard` thresholds block is still refused for a run that pins no profile (§4), so
+  the scorecard of such a run holds no threshold and its `thresholds` list is empty.
+- **When there is one.** A run with no property to score has no `scorecard` key. A run that pins a profile is scored
+  against the profile, as before, and a scorecard never holds both references.
+- **It informs and does not gate.** A property `outside` or `refused` fails neither `verify` nor `ship`. Only a measured
+  `minCredibility` floor (§4) and the lines that fail the run (a rule, calendar or exposure line, §5) do: the
+  scorecard's `met` is false for them, in the file `verify` leaves and in the one `ship` packs.
+- **Where it goes.** `ship` packs it as it packs any scorecard (§5).
 
 ## 6. Shape flags
 
@@ -721,7 +798,9 @@ column.
 The format grows by minor versions, as the profile format does
 (PROFILE-SPEC.md §8): a minor version adds an optional key, a status value or
 a dimension's first property kind, and never changes what a key of format
-`1-0-0` means. Format `1-5-0` adds the `rankCorrelation` row and a property row's `groupByBins` member (§3), the `joint`
+`1-0-0` means. Format `1-6-0` adds the top-level `reference` member (§1, §5a), which a run that pins no profile holds in
+place of `profile`. A scorecard that holds it names `1-6-0`, and one of a run that pins a profile holds no `reference`
+and names the format it named before, byte for byte what that format wrote. Format `1-5-0` adds the `rankCorrelation` row and a property row's `groupByBins` member (§3), the `joint`
 dimension's second scored kind, and the widening of §9b. Format `1-4-0` adds the children-per-parent row and the calendar row (§3), the dimension `temporal` its first scored rows, the `queries` member of the `queries` dimension (§3a), the `sampling` member of a property row's
 `widening` (§9a) and the top-level `overlay` member (§1). Format `1-3-0` adds the fact and relationship rows (§3), the
 dimensions `invariants` and `crossTable` their first scored rows, and the `noise` key of a property
@@ -733,7 +812,7 @@ thresholds. The `shape` key of the Simulation's `scorecard` block (§4) adds no
 key to the document: a missed `maxFlags` is a `met` of false, and the limit is
 in the plan. The schema of formats `1-0-0` and `1-1-0` is kept in
 `scorecard-1.schema.json`, the schema of `1-2-0` in `scorecard-1-2.schema.json`, and the
-schema of `1-3-0` in `scorecard-1-3.schema.json`, as published. A scorecard that holds no
+schema of `1-3-0` in `scorecard-1-3.schema.json`, as published, and so are those of `1-4-0` and `1-5-0`. A scorecard that holds no
 rank correlation row, no `groupByBins` member, no children-per-parent row, no calendar row, no `queries` member and no `sampling` member names `1-3-0` or `1-2-0` as it did before, and is byte for byte what
 that format wrote. The planned additions:
 

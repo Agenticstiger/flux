@@ -250,6 +250,7 @@ export default defineUserConfig({
             '/engine/how-to/keep-dates-inside-their-parents-lifetime.md',
             '/engine/how-to/load-a-simulation-into-a-database.md',
             '/engine/how-to/stream-a-simulation-into-kafka.md',
+            '/engine/how-to/sample-a-contract.md',
           ],
         },
         {
@@ -278,6 +279,11 @@ export default defineUserConfig({
                 '/engine/reference/cli/describe.md',
                 '/engine/reference/cli/plugins.md',
                 '/engine/reference/cli/explain.md',
+                '/engine/reference/cli/sample.md',
+                '/engine/reference/cli/clone.md',
+                '/engine/reference/cli/models.md',
+                '/engine/reference/cli/offline-kit.md',
+                '/engine/reference/cli/mcp.md',
               ],
             },
             // The index only: the code pages are reached from it, from the
@@ -287,6 +293,9 @@ export default defineUserConfig({
             '/engine/reference/schemas.md',
             '/engine/reference/plan-and-run-directory.md',
             '/engine/reference/how-init-reads-a-profile.md',
+            '/engine/reference/sample.md',
+            '/engine/reference/events.md',
+            '/engine/reference/mcp.md',
             {
               text: 'Specifications',
               link: '/engine/spec/',
@@ -305,6 +314,9 @@ export default defineUserConfig({
                 '/engine/spec/EXPR-SPEC.md',
                 '/engine/spec/EXPR-SPEC-2.md',
                 '/engine/spec/EXPR-SPEC-3.md',
+                '/engine/spec/RESULT-SPEC.md',
+                '/engine/spec/MODEL-LOCK-SPEC.md',
+                '/engine/spec/PRIVACY-STATEMENT-SPEC.md',
               ],
             },
           ],
@@ -324,7 +336,11 @@ export default defineUserConfig({
         },
         {
           text: 'Accuracy program',
-          children: ['/engine/accuracy/DESIGN.md', '/engine/accuracy/REPORT.md'],
+          children: [
+            '/engine/accuracy/DESIGN.md',
+            '/engine/accuracy/REPORT.md',
+            '/engine/accuracy/FIDELITY-BENCH.md',
+          ],
         },
       ],
       '/roadmap/': [

@@ -9,7 +9,7 @@ This package is the surface a third-party implementation targets and an
 in-process consumer imports against. Everything outside `flux_engine.api`
 and `flux_engine.engine` (the facade described under "The engine facade"
 below) is internal and may move without notice. Everything inside this
-package is governed by `__api_version__`, which is `"0.1"` today and
+package is governed by `__api_version__`, which is `"0.2"` today and
 moves on its own schedule. Removing or renaming anything listed below is
 a breaking change to that number, regardless of what the engine's own
 version does.
@@ -114,6 +114,20 @@ against, not extension points to ship against, and the tables below mark them.
 | `LineageEventType` | Start, complete, fail, abort. |
 | `DatasetRef` | One end of a lineage edge. |
 
+### Living clones
+
+| Name | What it is |
+|---|---|
+| `CloneView` | One reading of a clone: its id, committed tick, tree head, `G`, tick length, reach, rows per stream, checkpoints, state, pace, ticks per second, lag and badge. Pace, rate and lag are the writer's last acknowledgement and are absent when the clone has none. |
+| `CloneState` | Running, paused or stopped. Whether a writer is there is told by the clone directory's lock, never by what the clone last wrote. |
+| `CloneBadge` | What the clone's numbers rest on: a line, the reason, and the digest of the privacy receipt when the run recorded one. The engine makes it from the clone's recorded evidence; a surface shows it and never computes it. |
+| `CloneReach` | How far a clone can run, and the emit and column that set it. |
+| `StreamRows` | The rows one stream holds. |
+| `CloneTick` | One committed tick as a sample shows it: its window, the rows each stream holds and the first rows of each. |
+| `CloneControlResult` | The outcome of one control request: its sequence number, the surface that asked, what was asked, and whether the writer acknowledged it in time. |
+
+A rate on this surface is a decimal string and a lag is whole milliseconds, so no field is a float.
+
 ### The verify readout
 
 | Name | What it is |
@@ -127,9 +141,9 @@ against, not extension points to ship against, and the tables below mark them.
 | Name | What it is |
 |---|---|
 | `StageResult` | What one stage returned: its exit code, its captured output, and a read-only view of its structured artefacts. |
-| `StageName` | The seven stages, in order: validate, plan, apply, run, verify, ship, replay. |
+| `StageName` | The seven stages of the loop, in order: validate, plan, apply, run, verify, ship, replay. `sample` is outside the loop and not one of them. |
 | `EngineError` | Base failure. Catch it to handle any stage. |
-| `ValidateFailed`, `PlanFailed`, `ApplyFailed`, `RunFailed`, `VerifyFailed`, `ShipFailed`, `ReplayFailed` | One per stage, so a caller that cares about exactly one (a withheld bundle, say) does not have to match on text. |
+| `ValidateFailed`, `PlanFailed`, `ApplyFailed`, `RunFailed`, `VerifyFailed`, `ShipFailed`, `ReplayFailed` | One per stage, so a caller that cares about exactly one (a withheld bundle, say) does not have to match on text. A failed `sample` raises `EngineError` itself; branch on its `FLX-341x` code. |
 
 `StageResult.success` answers one question about one stage. It is not a
 verdict about a run; that is `VerifyVerdict`, and it deliberately does not
@@ -166,7 +180,52 @@ result.raise_for_status()  # does nothing here; on a failed stage it raises RunF
 ```
 
 Seven callables, one per stage, each returning the `StageResult` named
-below: `validate`, `plan`, `apply`, `run`, `verify`, `ship`, `replay`.
+below: `validate`, `plan`, `apply`, `run`, `verify`, `ship`, `replay`. An eighth,
+`sample`, makes rows with the shape of a FLUID contract's ports from the contract's text
+alone ([The sample mode](./sample.md)); its result's `stage` is `"sample"`. Its `view=` keyword is
+`"as-produced"` (the default) or `"protected"`, the same rows as each output port's policy and its
+columns' `sensitivity` let a reader see them, and `principal=` names that reader (with the protected
+view only). A policy the view cannot apply is refused with `FLX-3415`, before any row is made.
+
+Ten more callables reach a living clone: `clone_try`, `clone_up`, `clone_status`,
+`clone_pause`, `clone_resume`, `clone_speed`, `clone_stop`, `clone_export`, `clone_fork` and `clone_gc`. Each takes a bundle (`clone_try`,
+`clone_up`) or a clone directory positionally, everything else by keyword, and returns a
+`StageResult` whose `stage` is `"clone-try"`, `"clone-up"`, and so on. `clone_status` carries a
+`CloneView` as `artifacts["view"]`, beside the status document `fluxsim clone status --json` prints, and
+the clone records are one camelCase JSON form in `envelope` and on the command line. `clone_try` and
+`clone_up` take no bundle for the built-in demo world and a `profile` for a bundle that pins one. A clone that runs on outlives a call, so `clone_up` runs to a
+stop condition (`ticks` or `until`) or, with `detach=True`, starts `fluxsim clone up` as a child
+process (a list of arguments, never a shell) and returns once that process has written its first
+acknowledgement; a detached clone with neither `ticks` nor `until` needs a `pace` other than `max`. From then on the
+clone is steered with `clone_pause`, `clone_resume`, `clone_speed` and `clone_stop`, which write one
+owner-only control file in the clone directory and wait a bounded time for the writer to
+acknowledge. These need a POSIX system; on Windows they are refused.
+
+`clone_export(clone_dir, *, to, through=None, bundle_dir=None, state_dir=None)` writes a clone as a run under
+`to` and `clone_fork(clone_dir, *, clone_dir_new, at=None, ttl=None, bundle_dir=None, state_dir=None)` makes a new
+clone from its first `at` ticks; `clone_gc(paths, *, dry_run=False)` removes the forks whose expiry has passed. Each
+returns a `StageResult` named `"clone-export"`, `"clone-fork"` or `"clone-gc"` whose `artifacts` is the report's
+document, the one `fluxsim clone <verb> --json` prints. A clone that does not hold, a target that exists or a link
+in the way is exit code 1; a bad argument is exit code 2.
+
+`envelope(result)` turns any of those results into the document `fluxsim <stage> --json`
+prints for it: `formatVersion`, `stage`, `exitCode`, `ok`, `artifacts` and `error`, in plain
+JSON values. A host that stores or forwards results holds one shape whether it called the
+library or ran the command. The schema of each stage's document ships in the package:
+
+```python
+from jsonschema import Draft202012Validator
+
+from flux_engine.engine import envelope
+from flux_engine.result_format import FORMAT_VERSION, result_schema
+
+document = envelope(result)
+assert document["formatVersion"] == FORMAT_VERSION == "1.3"
+Draft202012Validator(result_schema("run")).validate(document)
+```
+
+[RESULT-SPEC](../spec/RESULT-SPEC.md) states what a minor and a major version may change, and
+`self_describe()["result_format"]` names the version and every schema's `$id`.
 
 `validate` takes an optional `profile=` keyword, the path of the profile the Simulation pins. With it, `validate`
 refuses what `plan` refuses about that profile, as `fluxsim validate --profile FILE` does. It refuses three things.
@@ -174,12 +233,23 @@ One is a profile that is not the pinned one or cannot be read (`FLX-3109`, `FLX-
 names a table or column the profile lacks (`FLX-3105`). The last is a profile that lacks a table or column the
 register cites (`FLX-3113`). Without the keyword, `validate` reads no profile.
 
+`validate_grades(contract, profile)` is `validate` before a bundle exists, as `fluxsim validate --contract C
+--profile P` is: it holds each column the FLUID contract labels with a sensitivity to the minimum grade the
+profile's grade meets, and a profile below one is refused with `FLX-4005`, naming at most ten columns below its
+minimum, then "and N more". The contract is first held to the FLUID schema as a bundle's is (`FLX-3105`). Its
+result's `stage` is `"validate"`. A pass does not cover the ceiling on the privacy ledger, a floor a Simulation
+raises, a labelled column of a reference expose or a generator plugin that lowers the grade, which need a
+Simulation and are read by `plan`; the artifacts `ledgerCeilingChecked`, `raisedFloorsChecked`,
+`referenceExposesChecked` and `generatorGradesChecked` are false. Every expose in the contract is held to
+the floor, because with no bundle the set a Simulation emits is unknown (`plan` checks only the exposes it
+emits), so a contract whose unemitted exposes `plan` would never grade can be refused here.
+
 Two contracts hold on them:
 
 **Frozen kwarg names**, from that module's first release forward. Adding
 an optional keyword argument is not a breaking change; renaming or
 removing one is. Every callable takes its bundle directory positionally
-and everything else by keyword.
+(`sample`, its contract text) and everything else by keyword.
 
 **A soft timeout.** Every callable accepts `timeout: float | None`. When
 it fires the awaiter gets `TimeoutError`, but the stage thread keeps
@@ -190,7 +260,10 @@ forge-cli's engine documents.
 **More than one job.** `plan`, `apply`, `run`, `verify` and `replay` take `jobs`
 (default 1): how many processes may generate or read an emit's rows from declared
 statistics. The rows and every digest are the ones one job gives. A run starts one
-pool of worker processes for all its emits and gives each worker the plans once. They are
+pool of worker processes for all its emits and gives each worker the plans once. Where the
+host runs with `-P` or with `PYTHONSAFEPATH` set, as `fluxsim` does, the pool starts right
+after the bundle is loaded, from a thread of its own, and its workers wait for the plans
+while the run compiles and simulates; elsewhere it starts when the rows are made. They are
 started from a forkserver (with spawn where there is none), so each one imports the host's
 main module again. A script that passes `jobs` above 1 keeps its work under
 `if __name__ == "__main__":`. Whatever it does at the top level, outside that block, happens

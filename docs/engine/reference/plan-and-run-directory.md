@@ -53,15 +53,18 @@ Top level:
 | `scorecard` | The thresholds the Simulation declares for its scorecard: a `thresholds` list of `target`, `operator` and `value`, and a `shape` member with `maxFlags` when it declares a shape limit. `thresholds` is written only when the Simulation declares thresholds, or declares no shape limit; a declaration of a shape limit alone has no `thresholds`. `verify` and `ship` read them through the plan's digest. |
 | `overlay` | The profile overlay the Simulation declares, as `name` and `patch`, so `verify` and `ship` score against the overlaid profile. |
 | `parameterRegisterDigest` | The digest of `parameter-register.json`, for a Simulation that declares a register. |
+| `privacyReceipt` | The digest of `privacy-receipt.json`, for a run that rests on a release with an account: the pinned profile's `privacy` block or a `P4` generator's event (ADR 0041). |
 | `generators` | For each expose a plugin generates: the plugin, its distribution and version, whether the install is editable, its grade, the reproducibility the run is recorded with (`none` for an editable install), the environment digest and, when declared, the privacy account and the model digest. |
 | `references` | The rows the pinned profile publishes for each reference expose, as `columns` and `rows`, so `apply --run-id`, `replay` and `verify` need no profile for them. |
 | `responseEstimates` | The estimates the response families took from the pinned profile, as `estimates` and `unestimated`. |
 | `replicate` | The run `r` of `R` that a forecast's replicate is, with the `effects` it took, so `replay` applies the same ones. |
+| `storeBlobs` | The descriptor (`mediaType`, `digest`, `size`) of each blob of the bundle's `store/` the load read, sorted by digest, when the bundle keeps a large conditional weight table there. |
 | `scale` | The `--scale` of the plan, as text, when it is not 1. |
 | `scaleFloors` | `"trackedLevels"`: under a `--scale` below 1, a parent was kept at more rows than the scale gives it, so that its children's tracked levels still occur. |
 | `maxRows` | The budget `--max-rows` set for the rows a periodic emit may derive, when it is not the default. |
 | `rangeSetters` | `"held"`: a range of the contract cut a history's layout or the periods of a periods entry. |
 | `dateRanges` | `"cut"`: a column's dates were cut at the range its contract declares. |
+| `confidentiality` | The class, the tier and, for each table the pinned profile describes, the class, the transforms and the sensitivities its `confidentiality` block states, as names and classes only. It is written only when the pinned profile holds the block, and it holds no factor, offset, permutation or measured value. `planDigest` covers it. A plan without the key is the plan the engine wrote before the block existed. |
 | `projectedGivens` | `"afterProjection"`: a column drawn `given` a column of a history's version is drawn after the projection, given the level the version holds. `"afterOverrides"`: the same, where a periods entry's kinds override the column it is drawn given. |
 | `projectedReads` | `"final"`: a link into a projected emit reads the rows the projected emit writes. |
 | `historyEndShare` | `"entities"`: a history's `end` share is a share of every entity. It is written only when a history's `end` entry leaves some entity unable to end. A plan without the key (engine 0.11.1 or earlier) replays with the share taken over only the entities that can end. |
@@ -83,6 +86,7 @@ In an emit's entry:
 | File | Written by | Holds |
 |---|---|---|
 | `plan.json` | `plan` | The plan above. |
+| `privacy-receipt.json` | `plan` | The run's privacy ledgers, one per set of records, each with what it spends in rho, and its budget (ADR 0041, the amendment of 2026-12-02); a set with no full-cover entry is written under `uncovered`, with no total. Written only for a run that rests on a release with an account; `plan.json` names its digest under `privacyReceipt`, and `apply` refuses a run whose receipt is missing, does not hash to it or writes a key twice, and one beside a plan that names none (`FLX-2102`). |
 | `seed-paths.ndjson` | `plan` | Every seed path the run materialised, sorted, one canonical path on each line. |
 | `population.ndjson`, `events.ndjson` | `apply` | The generated population and its events. |
 | `.stage/` | `plan` | The rows and files `apply` would write, staged by the plan, so that `apply --run-id` commits them without generating again. `apply` removes it. `plan --no-stage` writes none. |
@@ -91,9 +95,9 @@ In an emit's entry:
 | `column-provenance.json` | `apply` | Where each column's draw came from. |
 | `parameter-register.json` | `apply` | What each number the run reads rests on, for a Simulation that declares a register. |
 | `decisions.ndjson`, `decisions.meta.ndjson`, `suppressions.ndjson`, `lineage.ndjson` | `apply` | The run's decision log, its metadata, the suppressed rows and the lineage records. |
-| `run-digest.json`, `receipt.json` | `apply` | The run digest, and the receipt that names the digests of the run. |
+| `run-digest.json`, `receipt.json` | `apply` | The run digest, and the receipt that names the digests of the run. The run digest carries `privacyReceipt` when the plan does. |
 
-The set of files can grow with the sinks and the plugins a run uses. `fluxsim verify` and `fluxsim ship` read the
+The set of files can grow with the sinks and the plugins a run uses. `fluxsim verify` (which adds `scorecard.json`) and `fluxsim ship` read the
 directory, so do not edit a file in it.
 
 ## The ledger in `init --json`

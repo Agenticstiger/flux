@@ -263,6 +263,7 @@ plan written to ...
 applied to ...
 emitted subscription_version: 200 rows (generator); subscription_current: 60 rows (generator); subscription_change: 200 rows (generator); subscription_month: 1902 rows (generator)
 run ... complete
+note: history (subscription_version): the 200 version rows cannot be laid out over its 60 entities within the declared versions per entity, whose declared bins span 117 to 198 rows, so the layout scales the declared counts to the rows given and an entity can take a count outside the declared bins
 $ fluxsim verify . --run-id $(ls .flux/runs)
 ...
   rules subscription_change: event:matches_transition 60 of 60 (100.00%); event:transition_matches 128 of 128 (100.00%)
@@ -356,6 +357,7 @@ A `periods` entry writes one row for each entity and period while a version is v
 | `grain` | `day`, `week`, `month`, `quarter` or `year`. It defaults to the column's FLUID `timeGranularity`, and a column that declares none needs it. |
 | `match` | Which versions a period holds. `overlap`, the default, holds every version valid at some instant of the period, so a period with a change holds both versions. `end` holds the version valid at the period's last instant inside the window, one for each entity at most, a periodic snapshot at the period's close. `start` holds the one valid at its first instant. |
 | `kinds` | A list of `{count, when, overrides}`. Without it there is one kind, one row for each held pair. |
+| `dates` | A list of DATE columns of the emit that the row's own period and version hold: each such cell is moved inside the period cut by the version's validity (a day already inside stays, a NULL stays NULL). It names no period column, no column of the history's emit, no column a kind overrides and no column that declares a range; a rule that sets a listed column, or a column drawn given one, is refused. `init` lists each DATE column only the periodic table declares that no rule sets, no other column is drawn given and no lifetime, `within` or `rates` entry places. |
 
 | `from` | A DATE text `YYYY-MM-DD` (quote it in YAML). The first period starts on this day, the anchor every period is counted from. It defaults to the day of `timeBounds.start`, and is refused (`FLX-3403`) before that day or when it is not before `timeBounds.end`. |
 | `through` | A DATE text `YYYY-MM-DD`. The last period is the last one that starts on or before this day, the day included. It defaults to every period that starts before `timeBounds.end`, and is refused before `from` or when it is not before `timeBounds.end`. A longer window appends no period past it. |
@@ -405,6 +407,7 @@ plan written to ...
 applied to ...
 emitted subscription_version: 200 rows (generator); subscription_current: 60 rows (generator); subscription_change: 200 rows (generator); subscription_month: 2754 rows (generator)
 run ... complete
+note: history (subscription_version): the 200 version rows cannot be laid out over its 60 entities within the declared versions per entity, whose declared bins span 117 to 198 rows, so the layout scales the declared counts to the rows given and an entity can take a count outside the declared bins
 ```
 
 The first three tables are the same bytes, and the periodic table gains the new periods after its old rows:
@@ -437,6 +440,7 @@ Each line is enforced, so one violating row fails the run. A check that needs th
 | `event:transition_matches` | each `u` that is not an ending change moves exactly one tracked column, along a transition the history gives a weight above zero. |
 | `period:within_validity` | each periodic row's period holds a version of its entity under the entry's `match`. |
 | `period:matches_valid_version` | each periodic row's columns that name the history's columns equal a version of its entity that the period holds. |
+| `period:dates_within` | each periodic row's `dates` columns lie in the days of a held version's validity cut to the row's period, a NULL counting as inside. Reported only for an entry with `dates`. |
 
 ## What is refused at plan time
 
@@ -463,3 +467,7 @@ Every refusal comes before a row exists, and reads declared values and the plan 
 `fluxsim init` writes projections from the contract alone, with no lag and one row for each pair. For each versioned table that it gives a history, it writes a `snapshots` entry for a table with no validity window whose columns the history's table declares; a `periods` entry for a table with a to-one relationship to the natural entity and exactly one DATE dimension that declares a `timeGranularity`, with `match: overlap` and one kind; and an `events` entry for a table with such a relationship, a column whose declared levels lie within `c`, `u` and `d`, and a `defaultAggTimeDimension`. A table that meets part of a rule is recorded as unused, with the part it misses.
 
 The periods and the events start where the data does. A `periods` entry gets `from` and `through` from the contract's declared `range` on the period column, or else from the first and last bin of its published histogram, when they lie inside the window; with neither, the periods run from the window's start. An `events` entry for a history that ends no entity gets a `when` on the version's validity start that keeps the versions whose event falls inside the date column's declared range or published minimum and maximum. A history that ends entities is left unlimited, since a `d` event is dated by a version's end, and the notes say so.
+
+When the contract ends entities by a marker (`lifecycle.endMarker`), the marked version is an entity's last and stays open to the window's end, so each kind of a `periods` entry gets a `when` that leaves it out, such as `when: status IS DISTINCT FROM 'ENDED'`, which holds on a version whose marker column has no value. The periodic rows then stop where the entity ends. A marker column the periods cannot read leaves the table unprojected, and the notes say why.
+
+A `periods` entry takes as many rows a pair as the data has. The profile counts the table's rows per entity of the history, and a plan of the bundle counts the (version, period) pairs per entity the history holds, so each pair takes the first over the second. When the table has one categorical column of its own, one the history does not hold, that is neither the period column nor a key, and that holds no NULL, each of its levels is a kind of its own: the kind writes the level with `overrides` and takes the level's share of the pair's rows, for example `count: { levels: ["2", "3"], levelWeights: ["0.7", "0.3"] }` for 2.3 rows. A count the profile withholds keeps one row a pair, and a level histogram it does not publish whole keeps one kind; the notes say which.

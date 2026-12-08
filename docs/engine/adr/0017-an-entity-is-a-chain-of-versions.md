@@ -15,6 +15,8 @@ live in the FLUX bundle. Its projections (a snapshot, change events, periodic ro
 `0.2.0` only.
 **Amended 2026-11-23:** profile format `1-3-0` and request format `1-1-0` shipped in 0.10.0.
 
+**Amended 2026-11-29:** a cloned emit's date ranges may pass `timeBounds.end` (see the last amendment).
+
 ## Context
 
 FLUID 0.7.7 declares a type II slowly changing dimension field for field as dbt does: two time dimensions carry
@@ -1239,3 +1241,88 @@ close to -1 where the source's was close to 0.
   - A permutation law weighted by the room (the PermAlgo pattern). It needs a coefficient no profile publishes.
   - Counts that are the renewals each chain fits, as a recurrent-event simulator draws them. That drops the versions
     histogram, which this ADR keeps class for class.
+
+## Amendment of 2026-11-29: a cloned emit's dates may pass the window
+
+Section 11 holds every date inside the window. For an emit that a living clone continues
+([ADR 0043](./0043-a-living-clone-runs-a-world-forward-on-a-clock.md)), a declared date range may pass
+`timeBounds.end`, so the clone can run past the history's `until`. The clone's reach is the earliest range end or key
+room, `plan` prints it, and a step past it is refused. Genesis, the run up to `until`, is unchanged, and so is every
+emit that is not cloned.
+
+## Amendment of 2026-12-01: a tracked column whose release withholds some of its moves
+
+Section 13 tracks a candidate column that moves in at least one published change. A release that withholds a cell
+or a row of the column's `transitions`, as a disclosure check does where a cell is small, left the column carried:
+a withheld row gave its level no way out, so the chain could not leave it, and a table whose moves were all in
+withheld cells read as one that never moves. Each later version then kept the column's first value, though the
+release says the column moves.
+
+- **A withheld cell.** It is censored, as ADR 0014 section 3 reads any count table: it shares what the published
+  cells of its row leave of the row's size `k`. It now also shows that the column moves when that remainder is above
+  zero, or when `k` is withheld too, since a withheld cell is unknown, not zero.
+- **A withheld row.** A group whose status is not `F` is read as an even move to every level the column can move to:
+  every level of the table the column declares but its own, the end marker's value and the levels the contract
+  drops. That is the row a product of Dirichlet priors, one for each row, gives a row with no data when every
+  hyperparameter is 1 (the default of R's markovchain, `priorDistribution`; Pasanisi, Fu and Bousquet,
+  Computational Statistics and Data Analysis 56(9), 2012). The rows keep the table's order. A withheld row is read
+  only where a published group of a level a chain can hold shows a move, by a published count or a withheld cell as
+  above, to another such level: a move into or out of the end marker's value or a dropped level shows nothing a
+  chain can use. A withheld row of a level no chain reaches from the first values is not read. Where the even rows
+  could not fit in one bundle file (at least 8 bytes an entry against the loader's 4 MiB, `FLX-3105`), the column is
+  carried, so a short profile cannot make `init` build a table quadratic in its levels.
+- **Several tracked columns.** Section 6 needs `reasons` when more than one column is tracked. Where the release
+  publishes none that gives a tracked column weight, a column that only withheld counts show moving (no published
+  count off the diagonal, or a withheld row) is carried, with that reason in the ledger, so the history keeps the
+  columns whose moves are published instead of being refused whole. Columns whose moves are published are kept as
+  before, and with a readable `reasons` every column is tracked.
+- **What it says.** The ledger note of the column's `transitions` names each row read that way, and `init` prints
+  the same as a `history tracked column` note. The register cites the `transitions` statistic and marks each row read
+  that way assumed, at its own place below the column (`tracked/<i>/transitions/<level>`), which the register's
+  longest-prefix match lets decide its numbers. No count is printed.
+- **What does not change.** A `transitions` whose every group is withheld still carries the column, since it says
+  nothing of any move. The `untracked` share is still not written where a group it sums is withheld. A profile that
+  withholds no cell of a tracked column writes the bundle it wrote before, and no recorded plan moves: the reading is
+  `init`'s alone.
+
+## Amendment of 2026-12-05: a declared history tracks a foreign key into a reference table
+
+The amendment of 2026-11-24 declared a reference table's keys as the levels of a foreign key the history `init`
+infers tracks. A history file (`init --history`) that tracks the same column got no such declaration, so the column
+declared no levels and plan refused the bundle (`FLX-3403`, "declares no levels"), though the profile publishes
+every key. A private release meets this first: it publishes a catalogue whole and counts no levels for the key.
+
+- **The levels.** A column a declared history's `tracked` names that is a to-one, one-column foreign key into an
+  expose the profile releases whole, and that declares no levels of its own, declares that table's keys as its
+  levels, at equal weights, with the same reason as an inferred history's. Its `initial` and `transitions` are the
+  file's, and plan refuses a level that is no key.
+- **What stays.** A key into a table whose keys are not all published, or a column that keeps the levels its profile
+  counts (each a key), is written as before. Counted levels a key cannot keep are set aside for a uniform draw, as
+  before, so such a column takes the table's keys. The file's numbers stay "declared by --history" and the profile's
+  history stays unused.
+- **What moves.** A bundle written with a history file that tracks such a foreign key, which plan refused before.
+  Every other bundle keeps its bytes, and the generator is unchanged.
+
+## Amendment of 2026-12-05: a tracked column's structural pairs
+
+Profile format 1-6-0 lets a release name the moves of a tracked column that the source rules out (`structural`,
+PROFILE-SPEC.md sections 3a and 5). Their cells of `transitions` are zero by the rule, not by a count. The reader
+refused the pairs by name until it held those cells at zero; it now reads them.
+
+- **A published group.** An exact group states a structural cell as the count 0 with status `F`, and a noisy one as
+  the text `0`, which the reader checks. A cell of 0 takes no weight in section 13's row, so the move is not written.
+  The noisy group is read by the rule over its other cells. That rule, the projection of the noisy values onto the
+  counts that keep their sum (ADR 0019), never moves mass onto a cell that is zero, so reading the group over all its
+  cells gives the same counts, and the reading needs no change.
+- **A withheld group.** The amendment of 2026-12-01 reads a withheld row as an even move to every level the column
+  can move to. A structural pair takes its target out of that row: the row goes evenly to the moves left.
+- **A level never left.** A level every move out of which is structural is one the column does not leave. A chain
+  that reaches a level must leave it by a row at its next change, so the bundle cannot hold such a level as a tracked
+  one. Where the contract's end marker names it, the level is the ending version's and has no row, as before. Without
+  an end marker the column is carried, with a reason that names the level, and no change is drawn from
+  the level. The generator is unchanged.
+- **The evidence.** A structural cell is published as zero with no noise, so the zero rests on the profiler's check
+  of the records against each rule it declares, which the engine cannot make. The privacy section of the evidence
+  states that obligation, as it states a noisy history's, whenever a tracked column holds pairs.
+- **What does not change.** A profile with no `structural` pairs writes the bundle it wrote before, and no recorded
+  plan moves: the reading is `init`'s alone.
