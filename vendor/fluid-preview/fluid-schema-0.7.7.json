@@ -128,6 +128,10 @@
       "type": "string",
       "minLength": 1
     },
+    "version": {
+      "$ref": "#/$defs/semver",
+      "description": "NEW in v0.7.7: The version of the contract as a whole, a semantic version. Each expose keeps its own `version`. Optional: a contract that states none has none."
+    },
     "description": {
       "description": "NEW in v0.7.6: Either a plain string — unchanged meaning, it becomes `purpose` on export — or the structured object. While this was a string, an export of a valid contract could only ever carry `description.purpose`: `usage` and `limitations` had no home a contract could declare, so every ODCS and ODPS export left them empty. `fluid odps import` restores the object to the root `description` when the schema version the imported contract declares accepts an object, and also keeps a verbatim copy in `extensions.odps.metadata.description` so the ODPS leg stays an exact fixed point. All three fields therefore survive a FLUID → ODPS → FLUID cycle and reach both the ODCS and the ODPS export afterwards. Importing against a version whose root `description` is a string still roots `purpose` alone, with the object recoverable from that bucket.",
       "oneOf": [
@@ -366,7 +370,7 @@
     },
     "consumers": {
       "type": "array",
-      "description": "NEW in v0.7.6: Declared downstream consumers of this data product — the business artifacts built on it (dashboards, notebooks, analyses, ML apps). Shape follows dbt exposures so existing dbt exposure definitions map field-for-field. Purely declarative and additive: consumers never affect plan/apply. RESERVED, not yet consumed — no code reads this key today; it is carried verbatim into plan.json and the contract COMMENT so it survives round-trip, and is intended to feed lineage terminal nodes and impact statements ('Affects: Revenue dashboard') in a later release.",
+      "description": "NEW in v0.7.6: Declared downstream consumers of this data product: the business artifacts built on it (dashboards, notebooks, analyses, ML apps). Shape follows dbt exposures so existing dbt exposure definitions map field-for-field. Declarative and additive: consumers never affect plan/apply, and are carried verbatim into plan.json and the contract COMMENT so they survive round-trip. NEW in v0.7.7 (preview): a consumer may state its audience and clearance, which `fluid profile --consumer`, `fluid mcp output-port serve --consumer` and `fluid validate` read to decide what the consumer may be served; every other key stays declarative, and a consumer that states neither is served as before.",
       "items": {
         "$ref": "#/$defs/consumerRef"
       }
@@ -578,6 +582,7 @@
     },
     "semver": {
       "type": "string",
+      "maxLength": 256,
       "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
       "description": "Semantic version (semver.org)."
     },
@@ -736,6 +741,32 @@
             "time_series",
             "other"
           ]
+        },
+        "producer": {
+          "type": "object",
+          "description": "Says that records are written into this expose by something outside forge-cli, such as a source system, a change-data-capture connector or a simulator. forge-cli then applies everything else it serves and leaves this expose to its producer; verify and diff report it as not checked. It says who writes the records, not who creates the topic. Accepted on kind topic and stream only, and not beside a build that names this expose in outputs.",
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "external"
+              ],
+              "description": "external: a producer outside forge-cli writes the records."
+            },
+            "system": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The producing system, for readers and catalog exports (for example a connector or application name)."
+            },
+            "description": {
+              "type": "string",
+              "description": "How the records are produced, in a sentence."
+            }
+          }
         },
         "tags": {
           "$ref": "#/$defs/tags",
@@ -1715,7 +1746,7 @@
         "deadLetter": {
           "type": "object",
           "additionalProperties": false,
-          "description": "NEW in v0.7.7 (preview): What forge's Spark runner does with a record it cannot land: a value or key that is not the declared JSON, a field of another type, or a required field that is null (an Avro stream's dead letters are not supported yet). With deadLetter, each such record goes to a dead-letter sink, with its raw bytes, the reason, and its topic, partition and offset, and the stream keeps running; without it, or with enabled: false, the first such record fails the stream. The keys follow the acquisition lane's dlq (enabled, maxRecordsBeforeAbort, alertOn). A Spark stream only: managed Flink refuses the key.",
+          "description": "NEW in v0.7.7 (preview): Where records a stream job cannot land go. On Spark: records that fail to parse or fill a required column. On managed Flink: only `sink: topic` with `topic` is honoured, and the job sends there the rows that fail a declared column rule (error or critical severity), with the rule ids and the source topic, partition and offset; parse failures are not dead-lettered on Flink, and `sink: table`, `maxRecordsBeforeAbort` and `alertOn` are refused. On Spark, with deadLetter each such record goes to a dead-letter sink, with its raw bytes, the reason, and its topic, partition and offset, and the stream keeps running; without it, or with enabled: false, the first such record fails the stream (an Avro stream's dead letters are not supported yet). The keys follow the acquisition lane's dlq (enabled, maxRecordsBeforeAbort, alertOn).",
           "properties": {
             "enabled": {
               "type": "boolean",
@@ -2126,14 +2157,17 @@
             "accuracy",
             "schema",
             "anomaly_detection",
-            "drift_detection"
-          ]
+            "drift_detection",
+            "condition"
+          ],
+          "description": "The kind of rule. NEW in v0.7.7 (preview): condition, a FLUID SQL/1 predicate (check) that each covered row, or each row against the rows of its group, must satisfy, and a share of satisfying rows (threshold, operator) that must hold (RFC-data-rules.md section 1.7)."
         },
         "selector": {
           "type": "string"
         },
         "threshold": {
-          "type": "number"
+          "type": "number",
+          "description": "The bound the rule measures against. For a condition: the share of covered rows that satisfy check, from 0 to 1 (default 1.0: every covered row), read as an exact decimal from its text; the percentage of violating rows it allows (100 times 1 minus the threshold) has at most 15 significant digits."
         },
         "operator": {
           "type": "string",
@@ -2168,6 +2202,233 @@
         "labels": {
           "$ref": "#/$defs/labels",
           "description": "DQ rule labels for metadata and routing."
+        },
+        "check": {
+          "$ref": "#/$defs/fluidSqlText",
+          "description": "NEW in v0.7.7 (preview): Only on type condition, and required there. A FLUID SQL/1 predicate over the row (and the summaries of group, by name): a covered row satisfies the rule when it is TRUE, and FALSE and NULL violate it."
+        },
+        "when": {
+          "$ref": "#/$defs/fluidSqlText",
+          "description": "NEW in v0.7.7 (preview): Only on type condition. A FLUID SQL/1 predicate over the row (no summary name): the rows the rule covers, every row of a group without it. A row on which a compared value is NULL is covered and violates the rule; write when to leave such rows out."
+        },
+        "group": {
+          "$ref": "#/$defs/dqGroup"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "condition"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "check"
+            ],
+            "properties": {
+              "id": {
+                "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+                "maxLength": 128,
+                "description": "A condition id is a letter, then at most 127 letters, digits and underscores: reports, dbt tests and ODCS rules are keyed by it."
+              },
+              "threshold": {
+                "minimum": 0,
+                "maximum": 1
+              },
+              "operator": {
+                "enum": [
+                  ">=",
+                  ">",
+                  "<=",
+                  "<",
+                  "=="
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "not": {
+                  "required": [
+                    "selector"
+                  ]
+                },
+                "description": "A condition names its columns in check, when and group, so selector is not allowed on it."
+              },
+              {
+                "not": {
+                  "required": [
+                    "window"
+                  ]
+                },
+                "description": "A condition has no time window, so window is not allowed on it."
+              }
+            ]
+          },
+          "else": {
+            "allOf": [
+              {
+                "not": {
+                  "required": [
+                    "check"
+                  ]
+                },
+                "description": "check is a field of type condition only."
+              },
+              {
+                "not": {
+                  "required": [
+                    "when"
+                  ]
+                },
+                "description": "when is a field of type condition only."
+              },
+              {
+                "not": {
+                  "required": [
+                    "group"
+                  ]
+                },
+                "description": "group is a field of type condition only."
+              }
+            ]
+          }
+        }
+      ],
+      "examples": [
+        {
+          "id": "bookings_do_not_overlap",
+          "type": "condition",
+          "severity": "error",
+          "group": {
+            "by": [
+              "room_id"
+            ],
+            "orderBy": [
+              "booked_from",
+              "booked_to"
+            ],
+            "summaries": {
+              "earlier_end": {
+                "function": "max",
+                "column": "booked_to",
+                "rows": "before"
+              }
+            }
+          },
+          "check": "earlier_end IS NULL OR booked_from >= earlier_end"
+        },
+        {
+          "id": "at_most_one_current_approved_version",
+          "type": "condition",
+          "severity": "error",
+          "group": {
+            "by": [
+              "doc_key"
+            ],
+            "summaries": {
+              "approved_current": {
+                "function": "count",
+                "filter": "status = 'APPROVED' AND is_current"
+              }
+            }
+          },
+          "when": "status = 'APPROVED' AND is_current",
+          "check": "approved_current <= 1"
+        },
+        {
+          "id": "refund_within_booking",
+          "type": "condition",
+          "severity": "warn",
+          "check": "refunded_minutes <= booked_minutes AND (refund_class <> 'NONE' OR refunded_minutes = 0)",
+          "threshold": 0.995
+        }
+      ]
+    },
+    "dqGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "by",
+        "summaries"
+      ],
+      "description": "NEW in v0.7.7 (preview): The groups a condition reads (RFC-data-rules.md section 1.7). The member rows of a group are the rows of the expose whose by and orderBy columns are all non-NULL and equal in by; any other row is in no group and is not judged. Each summary is computed for every row over the rows of its group, and check reads it by its name as a column of the row.",
+      "properties": {
+        "by": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "NEW in v0.7.7 (preview): The columns that make the group: rows that agree on all of them are one group. Plain scalar columns of the expose."
+        },
+        "orderBy": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 6,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "NEW in v0.7.7 (preview): The columns that order the rows of a group, ascending (number, date and timestamp columns). A summary with rows before reads the rows that sort earlier. Rows tied on every orderBy column come in either order, so a verdict that depends on it needs enough columns to make the order total."
+        },
+        "summaries": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 8,
+          "propertyNames": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,62}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/dqSummary"
+          },
+          "description": "NEW in v0.7.7 (preview): The values check reads besides the row's own columns, by name. A name is a letter, then at most 63 letters, digits or underscores, and is never a column of the expose."
+        }
+      }
+    },
+    "dqSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "function"
+      ],
+      "description": "NEW in v0.7.7 (preview): One value over the rows of a group: SQL's aggregate, with SQL's null rules, over the group rows for which filter is TRUE. count has scale 0, sum its column's number type, min and max their column's type; sum, min and max of no row are NULL.",
+      "properties": {
+        "function": {
+          "type": "string",
+          "enum": [
+            "count",
+            "sum",
+            "min",
+            "max"
+          ]
+        },
+        "column": {
+          "type": "string",
+          "minLength": 1,
+          "description": "NEW in v0.7.7 (preview): The column summarized: none for count, a number of bounded scale for sum, a number, string, date or timestamp column for min and max."
+        },
+        "filter": {
+          "$ref": "#/$defs/fluidSqlText",
+          "description": "NEW in v0.7.7 (preview): A FLUID SQL/1 predicate over the group row (no summary name): only rows for which it is TRUE count. All rows count without it."
+        },
+        "rows": {
+          "type": "string",
+          "enum": [
+            "all",
+            "before"
+          ],
+          "default": "all",
+          "description": "NEW in v0.7.7 (preview): all reads the whole group, the row itself included. before reads the rows that sort earlier in orderBy, the row excluded, and needs orderBy; rows tied with the row on every orderBy column come in either order, so each of them may or may not count as before: list enough orderBy columns to make the order total when the verdict depends on it."
         }
       }
     },
@@ -2372,7 +2633,7 @@
           "properties": {
             "masking": {
               "type": "array",
-              "description": "Columns to treat before they land. The DuckDB acquisition runner rewrites each named column inside the write, so the file, S3 object or BigQuery load and the DLQ receive the treated value; quality gates judge the source value first. A treated column lands as a string, so declare it with a string type (string, or VARCHAR under a schemaPolicy that compares source type names). A rule the build cannot apply (an unset salt or key, k_anonymity, a column the stream lacks, a non-string declared type, the incremental cursor) refuses the build rather than landing the column untreated. fluid verify checks every non-null value of a masked column for its strategy's shape, on a local file and, through Athena, on an S3+Glue table. The MCP output-port gateway drops masked columns from what it serves.",
+              "description": "Columns to treat before they land. The DuckDB acquisition runner rewrites each named column inside the write, so the file, S3 object or BigQuery load and the DLQ receive the treated value; quality gates judge the source value first. A string strategy (hash, mask, tokenize, encrypt) lands a string, so declare the column with a string type (string, or VARCHAR under a schemaPolicy that compares source type names); a distortion (scale, shift, permute) keeps the column's type and the contract's rules about valid data. A rule the build cannot apply (an unset salt or key, k_anonymity, a column the stream lacks, a non-string declared type, the incremental cursor) refuses the build rather than landing the column untreated. fluid verify checks every non-null value of a column treated by mask, hash, tokenize or encrypt for its strategy's shape, and the values of a permute column against its declared levels, on a local file and, through Athena, on an S3+Glue table; a scale or shift column leaves no value shape, so verify reports it as not checkable from the data (the run record of the landing says whether it was applied), and --strict fails on it. The MCP output-port gateway drops every column a masking rule names, whatever its strategy, from what it serves.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -2386,13 +2647,16 @@
                   },
                   "strategy": {
                     "type": "string",
-                    "description": "hash: lowercase hex SHA-256 of salt || value, deterministic so joins work (64 hex characters). mask: every character but the first params.keepFirst and the last params.keepLast replaced by '*', length preserved. tokenize: HMAC-SHA256 token, 32 hex characters, the token the tokenize_pii preLand hook makes. encrypt: AES-GCM, written as 'aesgcm:v1:' + base64url(nonce || ciphertext || tag) with the column name as associated data; reversible with the key, not deterministic. k_anonymity: accepted by the schema but refused at landing: it is a property of a whole table over its quasi-identifiers, not of one value.",
+                    "description": "hash: lowercase hex SHA-256 of salt || value, deterministic so joins work (64 hex characters). mask: every character but the first params.keepFirst and the last params.keepLast replaced by '*', length preserved. tokenize: HMAC-SHA256 token, 32 hex characters, the token the tokenize_pii preLand hook makes. encrypt: AES-GCM, written as 'aesgcm:v1:' + base64url(nonce || ciphertext || tag) with the column name as associated data; reversible with the key, not deterministic. k_anonymity: accepted by the schema but refused at landing: it is a property of a whole table over its quasi-identifiers, not of one value. scale: a number (an integer, a decimal of at most 28 digits or a float) multiplied by a factor drawn from the secret, which moves it by 5 % to 15 % before rounding to the column's scale; a value whose change is below the column's rounding unit stays as it is (small integers); the type is kept. Threat model: this protects against casual reading, not against analysis of structured data. Whole-thousand values reveal the factor, and every ratio within a family survives; a contributorKey and a wider band make it stronger. shift: a date or a timestamp without a time zone moved by a number of whole days drawn from the secret (a timestamp with a time zone is refused: its local clock would show the offset); when any date or timestamp column of an expose is shifted, every one of that expose is, by the same offset (a contributor's own offset with policy.privacy.contributorKey); the type is kept. Threat model: this protects against casual reading, not against analysis of structured data. Calendar patterns (month ends, business days) reveal the offset, and every interval within an expose survives; a contributorKey and a wider band make it stronger. permute: the column's declared levels (an enum type's or a validationRules enum's) relabelled by a permutation drawn from the secret; the type is kept. Threat model: this protects against casual reading, not against analysis of structured data. Level frequencies survive, so the frequency rank inverts it; a permute has no band and no contributor key, so it is no stronger than its levels are many and evenly used. Each distortion is keyed by a secret read from params.secretEnv or params.secretKeyring, shares one parameter with the columns the contract's rules relate to it (its family, or the one params.family names), and recomputes the derived columns and summaries it forces. Nothing records a parameter: a run records the strategy, the column and the family. Every parameter is drawn from the secret and the product id: the id is NFC-normalised, a distortion refuses a contract whose id is missing, empty or not a string, changing the id's case or spelling re-keys every parameter, and two products that state the same id share their parameters by design.",
                     "enum": [
                       "mask",
                       "hash",
                       "tokenize",
                       "encrypt",
-                      "k_anonymity"
+                      "k_anonymity",
+                      "scale",
+                      "shift",
+                      "permute"
                     ]
                   },
                   "params": {
@@ -2402,14 +2666,14 @@
                     "properties": {
                       "saltEnv": {
                         "type": "string",
-                        "pattern": "^[A-Z_][A-Z0-9_]{0,127}$",
+                        "pattern": "^FLUID_PII_[A-Z0-9_]{1,118}$",
                         "default": "FLUID_PII_HASH_SECRET",
-                        "description": "NEW in v0.7.6: hash only. The environment variable holding the salt, at least 16 bytes. Unset or empty, the build is refused: an unsalted SHA-256 of a phone number is reversed by enumerating the numbering plan."
+                        "description": "NEW in v0.7.6: hash only. The environment variable holding the salt, at least 16 bytes. From 0.7.7 the name must start with FLUID_PII_ (for example FLUID_PII_MEMBERS_SALT); any other variable is refused, since the environment also holds the operator's other credentials. Unset, empty or too short, the build is refused, and the refusal does not say which: an unsalted SHA-256 of a phone number is reversed by enumerating the numbering plan."
                       },
                       "keyEnv": {
                         "type": "string",
-                        "pattern": "^[A-Z_][A-Z0-9_]{0,127}$",
-                        "description": "NEW in v0.7.6: tokenize and encrypt. The environment variable holding the key. tokenize defaults to FLUID_PII_TOKENIZATION_KEY and needs at least 32 bytes; encrypt defaults to FLUID_PII_ENCRYPTION_SECRET_KEY and needs the base64 of a 16, 24 or 32-byte AES key (openssl rand -base64 32). Unset or empty, the build is refused."
+                        "pattern": "^FLUID_PII_[A-Z0-9_]{1,118}$",
+                        "description": "NEW in v0.7.6: tokenize and encrypt. The environment variable holding the key. From 0.7.7 the name must start with FLUID_PII_ (for example FLUID_PII_MEMBERS_KEY); any other variable is refused, since the environment also holds the operator's other credentials. tokenize defaults to FLUID_PII_TOKENIZATION_KEY and needs at least 32 bytes; encrypt defaults to FLUID_PII_ENCRYPTION_SECRET_KEY and needs the base64 of a 16, 24 or 32-byte AES key (openssl rand -base64 32). Unset, empty or unusable, the build is refused, and the refusal does not say which."
                       },
                       "keepFirst": {
                         "type": "integer",
@@ -2424,6 +2688,50 @@
                         "maximum": 64,
                         "default": 4,
                         "description": "NEW in v0.7.6: mask only. Trailing characters left as they are, so +46701234567 lands as ********4567. A value no longer than keepFirst + keepLast is masked entirely."
+                      },
+                      "family": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9_]{0,62}$",
+                        "description": "scale, shift and permute only. A name that gives the columns carrying it one parameter, where no rule relates them. Columns the contract's rules relate already share one; two names in one such family are refused. Name the family to keep its parameters across edits of the contract: a family left unnamed takes its key from its smallest distorted column, which a rule added or removed elsewhere can change."
+                      },
+                      "secretEnv": {
+                        "type": "string",
+                        "pattern": "^FLUID_DISTORTION_[A-Z0-9_]{1,100}$",
+                        "default": "FLUID_DISTORTION_SECRET",
+                        "description": "scale, shift and permute only. The environment variable holding the secret, at least 32 bytes. The name must start with FLUID_DISTORTION_ (for example FLUID_DISTORTION_GYM); any other variable is refused, since the environment also holds the operator's other credentials. Unset, empty or too short, the run is refused. Not with secretKeyring."
+                      },
+                      "secretKeyring": {
+                        "type": "string",
+                        "pattern": "^distortion\\.[A-Za-z0-9_.:-]{1,117}$",
+                        "description": "scale, shift and permute only. The name of an entry of the fluid-cli OS keyring service that holds the secret. The name must start with distortion. (for example distortion.gym); any other entry is refused, since the service also holds stored credentials. Not with secretEnv."
+                      },
+                      "minPercent": {
+                        "type": "number",
+                        "minimum": 5,
+                        "maximum": 99,
+                        "default": 5,
+                        "description": "scale only. The least a value moves, in percent. The band may widen and never narrow: this is at least 5, maxPercent is at least 15, and maxPercent minus minPercent is at least 10 percentage points."
+                      },
+                      "maxPercent": {
+                        "type": "number",
+                        "minimum": 15,
+                        "exclusiveMaximum": 100,
+                        "default": 15,
+                        "description": "scale only. The most a value moves, in percent. The band may widen and never narrow: this is at least 15, and maxPercent minus minPercent is at least 10 percentage points."
+                      },
+                      "minDays": {
+                        "type": "integer",
+                        "minimum": 3,
+                        "maximum": 3649,
+                        "default": 3,
+                        "description": "shift only. The fewest days a date moves. The band may widen and never narrow: this is at least 3, maxDays is at least 60, and maxDays minus minDays is at least 57 days."
+                      },
+                      "maxDays": {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 3650,
+                        "default": 60,
+                        "description": "shift only. The most days a date moves. The band may widen and never narrow: this is at least 60, and maxDays minus minDays is at least 57 days."
                       }
                     }
                   },
@@ -2436,6 +2744,70 @@
                     "description": "Privacy masking rule labels."
                   }
                 }
+              }
+            },
+            "contributorKey": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "uniqueItems": true,
+              "description": "Columns of this expose that name the party a record belongs to. A scale rule draws one factor per contributor and a shift rule one offset per contributor, so every record of a contributor moves the same way and its trend over time survives while its level is hidden.",
+              "items": {
+                "type": "string"
+              }
+            },
+            "sensitiveSums": {
+              "type": "string",
+              "enum": [
+                "suppress",
+                "perturb"
+              ],
+              "default": "suppress",
+              "description": "How a sum of a sensitive number column (one declared confidential or restricted, or in a table classified so) is released when dominance would withhold it. suppress withholds it. perturb releases it with keyed noise instead (cell perturbation), the cells of the grouping that perturbation.groupBy names and their total together; it needs contributorKey and perturbation.groupBy, and a column that cannot be perturbed is withheld as under suppress. Off by default."
+            },
+            "perturbation": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Only with sensitiveSums: perturb. The grouping of a cell perturbation, its noise and the secret that keys it.",
+              "required": [
+                "groupBy"
+              ],
+              "properties": {
+                "groupBy": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "The columns of this expose whose values form the groups of a cell perturbation. Every run forms this grouping from the records, whether or not a grouped mean publishes it, and the released sum of a sensitive column is always the sum of this grouping's released cells. A grouped mean of the column by this one column is written from those cells."
+                },
+                "basePercent": {
+                  "type": "number",
+                  "minimum": 10,
+                  "maximum": 100,
+                  "default": 10,
+                  "description": "The share of the largest contributor every cell moves by at most, in percent. It may widen and never narrow: at least 10."
+                },
+                "secretEnv": {
+                  "type": "string",
+                  "pattern": "^FLUID_DISTORTION_[A-Z0-9_]{1,100}$",
+                  "default": "FLUID_DISTORTION_SECRET",
+                  "description": "The environment variable holding the secret, at least 32 bytes. The name must start with FLUID_DISTORTION_ (for example FLUID_DISTORTION_GYM); any other variable is refused, since the environment also holds the operator's other credentials. Unset, empty or too short, the run is refused, and the refusal does not say which. Not with secretKeyring."
+                },
+                "secretKeyring": {
+                  "type": "string",
+                  "pattern": "^distortion\\.[A-Za-z0-9_.:-]{1,117}$",
+                  "description": "The name of an entry of the fluid-cli OS keyring service that holds the secret. The name must start with distortion. (for example distortion.gym); any other entry is refused, since the service also holds stored credentials. Not with secretEnv."
+                }
+              },
+              "not": {
+                "required": [
+                  "secretEnv",
+                  "secretKeyring"
+                ]
               }
             },
             "rowLevelPolicy": {
@@ -2467,7 +2839,43 @@
               "$ref": "#/$defs/labels",
               "description": "Privacy policy labels."
             }
-          }
+          },
+          "allOf": [
+            {
+              "if": {
+                "required": [
+                  "perturbation"
+                ]
+              },
+              "then": {
+                "required": [
+                  "sensitiveSums"
+                ],
+                "properties": {
+                  "sensitiveSums": {
+                    "const": "perturb"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "sensitiveSums"
+                ],
+                "properties": {
+                  "sensitiveSums": {
+                    "const": "perturb"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "perturbation"
+                ]
+              }
+            }
+          ]
         },
         "classification": {
           "type": "string",
@@ -2755,6 +3163,59 @@
           "description": "Provider-specific binding properties (e.g., cluster_by, comment for Snowflake).",
           "additionalProperties": true,
           "properties": {
+            "topic": {
+              "type": "object",
+              "description": "NEW in v0.7.7 (preview): The Kafka topic this expose is, on a Kafka binding (platform: kafka, format: kafka_topic). `fluid apply --provider kafka` creates the topic through OpenTofu with these settings, the name being binding.location.topic (else the exposeId). partitions has no default: a topic created with one partition by omission is a production surprise. `lifecycle.retention` becomes the topic's retention.ms only with `lifecycle.expire: true`, the rule that decides when forge deletes data elsewhere. config holds any other topic setting as strings; the settings this block types (partitions, replication.factor, cleanup.policy, retention.ms) are refused there.",
+              "required": [
+                "partitions"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "partitions": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Number of partitions. Raising it updates the topic in place; lowering it replaces the topic, which the data-loss gate stops unless --allow-data-loss."
+                },
+                "replicationFactor": {
+                  "type": "integer",
+                  "anyOf": [
+                    {
+                      "const": -1
+                    },
+                    {
+                      "minimum": 1
+                    }
+                  ],
+                  "description": "Replicas per partition, or -1 for the broker's default (Kafka 2.4 and later). Unset is -1."
+                },
+                "cleanupPolicy": {
+                  "type": "string",
+                  "enum": [
+                    "delete",
+                    "compact",
+                    "compact,delete"
+                  ],
+                  "description": "cleanup.policy: delete for facts, compact for a change stream keyed by its entity. Unset leaves the broker's default."
+                },
+                "key": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "The record key's columns, names from contract.schema. Checked against the schema; a key subject is not registered in this release."
+                },
+                "config": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Further topic settings, name to string value (min.insync.replicas, segment.ms). Not partitions, replication.factor, cleanup.policy or retention.ms."
+                }
+              }
+            },
             "registry": {
               "$ref": "#/$defs/schemaRegistry",
               "description": "NEW in v0.7.7 (preview): The registry a produced topic's subject is registered in, on a Kafka binding (platform: kafka, or platform: confluent with format: kafka_topic). The topic is this product's, so forge registers its value schema, derived from contract.schema, through OpenTofu with this compatibility: aws_glue_schema for kind glue, confluent_schema and confluent_subject_config for kind confluent. On any other platform nothing is registered and fluid validate warns; the value is still checked against this definition."
@@ -6938,6 +7399,61 @@
             }
           }
         },
+        "taskRunner": {
+          "type": "object",
+          "description": "NEW in v0.7.7 (preview): Where this build's scheduled `fluid apply` task runs when `fluid generate schedule` (or `generate artifacts --emit schedule`) writes an Airflow DAG: `bash` (default) on the Airflow worker, `container` in a DockerOperator, `kubernetes` in a KubernetesPodOperator. `image` is the image that holds the checkout and `fluid`, pinned by digest (`name@sha256:<64 hex>`); a tag is refused. Read per build, so one DAG file set may mix kinds. A `--task-kind` or `--task-image` flag beats this block, and `--task-kind bash` turns it off. An image named here must be listed in the operator's FLUID_SCHEDULE_IMAGE_ALLOWLIST (deny unless listed); `--task-image` is exempt. The namespace, Secret, service account, user and variable names are never read from the contract: they stay `--task-*` flags, and `kubernetes` still needs `--task-namespace`. Only the Airflow `fluid apply` DAGs read it; generating for another scheduler is refused. An overlay may set a per-environment digest. `release` (container or kubernetes only) is the absolute path, inside the image, of a sealed release folder: the apply task then runs `fluid apply <release>` from that release instead of the project checkout, and a verify task (`fluid runs verify-release <release>`) runs before it; `fluid apply <release>` verifies the release again. How the release gets into the image (baked in, or mounted) is the operator's. A keepalive or maintenance task needs the checkout, so a release with one is refused. `--task-release` overrides it; it is a path, not a secret, and is not covered by the image allowlist.",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "bash",
+                "container",
+                "kubernetes"
+              ],
+              "default": "bash"
+            },
+            "image": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^(?:[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[0-9]{1,5})?/)?[a-z0-9]+(?:[._-][a-z0-9]+)*(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}(?![\\s\\S])",
+              "description": "The image, by digest: name@sha256:<64 lowercase hex>. The operator's allowlist matches the registry path, not the digest, so whoever can push to a listed path can have a contract run that image. An entry without a registry host, such as acme/tool, names docker.io/acme/tool as Docker reads it; a private registry needs a dot, a port or the name localhost."
+            },
+            "release": {
+              "type": "string",
+              "maxLength": 512,
+              "pattern": "^/[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*/?(?![\\s\\S])",
+              "description": "NEW in v0.7.7 (preview): The sealed release folder inside the image, an absolute path whose segments hold only letters, digits, `_`, `.` and `-` and do not start with `.` or `-`. The apply task runs `fluid apply <release>` and a verify task runs first."
+            }
+          },
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "image"
+                ]
+              },
+              {
+                "required": [
+                  "release"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "container",
+                  "kubernetes"
+                ]
+              }
+            }
+          }
+        },
         "taskDefaults": {
           "type": "object",
           "description": "Default configuration for all tasks (can be overridden per task)",
@@ -8455,7 +8971,7 @@
     "fluidSqlText": {
       "type": "string",
       "minLength": 1,
-      "description": "NEW in v0.7.7 (preview): A FLUID SQL/1 text (RFC-data-rules.md section 2): a closed SQL expression subset, with exact numbers and two-valued truth, at most 4,096 code points and 64 levels deep. fluid validate parses and type-checks it against the expose; SQL outside the subset belongs in contract.quality[]."
+      "description": "NEW in v0.7.7 (preview): A FLUID SQL/1 text (RFC-data-rules.md section 2): a closed SQL expression subset, with exact numbers and two-valued truth, at most 4,096 code points and 64 levels deep. DATE(ts) gives the calendar date of a timestamp without a time zone. fluid validate parses and type-checks it against the expose; SQL outside the subset can go in contract.quality[], which the simulator does not read."
     },
     "violationBound": {
       "type": "number",
@@ -8755,7 +9271,25 @@
           "items": {
             "$ref": "#/$defs/identifier"
           },
-          "description": "Which output ports this consumer reads. Absent = all exposes."
+          "description": "Which output ports this consumer reads. Absent = all exposes. When the consumer states an audience or a clearance, it is served these exposes only."
+        },
+        "audience": {
+          "type": "string",
+          "enum": [
+            "internal",
+            "external"
+          ],
+          "description": "NEW in v0.7.7 (preview): Who the consumer is relative to the organisation that owns the data. An external consumer is never served a sensitive column at full fidelity or left unmoved by a distorted tier, nor any tier of a Restricted expose. Absent = internal."
+        },
+        "clearance": {
+          "type": "string",
+          "enum": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted"
+          ],
+          "description": "NEW in v0.7.7 (preview): The highest classification the consumer is cleared to read (lower case, as metadata.classification spells them). An expose above it is refused at full fidelity; a coarse tier serves a Confidential expose as Internal and a Restricted one as Confidential, and a distorted tier alone does so only when the masking rules (scale, shift, permute) move every sensitive column of it. Absent = no limit from clearance."
         }
       }
     },
@@ -8782,7 +9316,7 @@
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
-      "description": "NEW in v0.7.7 (preview): The owner's privacy rules for releases of this product's records. Each member tightens a default, except `formalDpRequired: false`, which opts in to an output-checked release. The rules name exposes and columns only, never a count of records. fluid validate checks the exposes and columns the block names; fluid profile does not read the block yet.",
+      "description": "NEW in v0.7.7 (preview): The owner's privacy rules for releases of this product's records. Each member tightens a default, except `formalDpRequired: false`, which opts in to an output-checked release. The rules name exposes and columns only, never a count of records. fluid validate checks the exposes and columns the block names. fluid profile enforces it, refusing a release that breaks a rule before any record is read, and fluid privacy-audit holds an audit of the product to its default thresholds or stricter.",
       "properties": {
         "unit": {
           "type": "object",

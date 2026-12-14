@@ -813,26 +813,33 @@ REPIN_REFUSES = {
 }
 
 
-def check_preview_repin(flux_validator) -> list[str]:
-    """0.5.3 re-pins the 0.7.7 preview: a 0.7.7 contract in a bundle that pins
-    fluxVersion 0.5.2 is checked against the new pin, which accepts and refuses
-    what REPIN_ACCEPTS and REPIN_REFUSES list; and the immutable 0.5.2 schema
-    refuses a 0.5.3 document."""
+def _repin_failures(accepts, refuses, flux_validator) -> list[str]:
+    """What the 0.7.7 preview does with the towers contract changed by each entry of *accepts*, which it
+    must take, and of *refuses*, which it must refuse where the entry says (a path, or a path and its reason)."""
     failures = []
-    for label, change in REPIN_ACCEPTS.items():
+    for label, change in accepts.items():
         with tempfile.TemporaryDirectory() as tmp:
             bundle = Path(tmp) / "bundle"
             _towers_on(bundle, "0.7.7", "0.7.7", change=change)
             errors = Bundle(bundle, flux_validator).run()
             if errors:
                 failures.append(f"[preview] the 0.7.7 preview refused {label}: {errors[:3]}")
-    for label, (change, where) in REPIN_REFUSES.items():
+    for label, (change, where) in refuses.items():
         with tempfile.TemporaryDirectory() as tmp:
             bundle = Path(tmp) / "bundle"
             _towers_on(bundle, "0.7.7", "0.7.7", change=change)
             errors = Bundle(bundle, flux_validator).run()
             if not any(f"fails FLUID 0.7.7 (preview): {where}" in e for e in errors):
                 failures.append(f"[preview] the 0.7.7 preview did not refuse {label} at {where}: {errors[:3]}")
+    return failures
+
+
+def check_preview_repin(flux_validator) -> list[str]:
+    """0.5.3 re-pins the 0.7.7 preview: a 0.7.7 contract in a bundle that pins
+    fluxVersion 0.5.2 is checked against the new pin, which accepts and refuses
+    what REPIN_ACCEPTS and REPIN_REFUSES list; and the immutable 0.5.2 schema
+    refuses a 0.5.3 document."""
+    failures = _repin_failures(REPIN_ACCEPTS, REPIN_REFUSES, flux_validator)
     # released schema files are immutable: 0.5.2 refuses a 0.5.3 document
     schema_052 = Draft202012Validator(json.loads((REPO / "schema" / "flux-schema-0.5.2.json").read_text(encoding="utf-8")))
     if not list(schema_052.iter_errors(sim_exact_077_053)):
@@ -1293,22 +1300,7 @@ def check_preview_repin_471(flux_validator) -> list[str]:
     """0.5.5 re-pins the 0.7.7 preview to forge-cli 471c2602: a 0.7.7 contract,
     in a bundle that pins fluxVersion 0.5.2, is checked against the new pin,
     which accepts and refuses what REPIN_471_ACCEPTS and REPIN_471_REFUSES list."""
-    failures = []
-    for label, change in REPIN_471_ACCEPTS.items():
-        with tempfile.TemporaryDirectory() as tmp:
-            bundle = Path(tmp) / "bundle"
-            _towers_on(bundle, "0.7.7", "0.7.7", change=change)
-            errors = Bundle(bundle, flux_validator).run()
-            if errors:
-                failures.append(f"[preview] the 0.7.7 preview refused {label}: {errors[:3]}")
-    for label, (change, where) in REPIN_471_REFUSES.items():
-        with tempfile.TemporaryDirectory() as tmp:
-            bundle = Path(tmp) / "bundle"
-            _towers_on(bundle, "0.7.7", "0.7.7", change=change)
-            errors = Bundle(bundle, flux_validator).run()
-            if not any(f"fails FLUID 0.7.7 (preview): {where}" in e for e in errors):
-                failures.append(f"[preview] the 0.7.7 preview did not refuse {label} at {where}: {errors[:3]}")
-    return failures
+    return _repin_failures(REPIN_471_ACCEPTS, REPIN_471_REFUSES, flux_validator)
 
 
 def _min_children(value):
@@ -1362,22 +1354,134 @@ def check_preview_repin_255(flux_validator) -> list[str]:
     """The 0.7.7 preview moves to forge-cli 25581199: a 0.7.7 contract, in a
     bundle that pins fluxVersion 0.5.2, is checked against the new pin, which
     accepts and refuses what REPIN_255_ACCEPTS and REPIN_255_REFUSES list."""
-    failures = []
-    for label, change in REPIN_255_ACCEPTS.items():
-        with tempfile.TemporaryDirectory() as tmp:
-            bundle = Path(tmp) / "bundle"
-            _towers_on(bundle, "0.7.7", "0.7.7", change=change)
-            errors = Bundle(bundle, flux_validator).run()
-            if errors:
-                failures.append(f"[preview] the 0.7.7 preview refused {label}: {errors[:3]}")
-    for label, (change, where) in REPIN_255_REFUSES.items():
-        with tempfile.TemporaryDirectory() as tmp:
-            bundle = Path(tmp) / "bundle"
-            _towers_on(bundle, "0.7.7", "0.7.7", change=change)
-            errors = Bundle(bundle, flux_validator).run()
-            if not any(f"fails FLUID 0.7.7 (preview): {where}" in e for e in errors):
-                failures.append(f"[preview] the 0.7.7 preview did not refuse {label} at {where}: {errors[:3]}")
-    return failures
+    return _repin_failures(REPIN_255_ACCEPTS, REPIN_255_REFUSES, flux_validator)
+
+
+def _put(path, value):
+    """Set *value* at *path* in the towers contract. A path is the keys and list positions from the
+    contract down; a key that is missing on the way is created."""
+    def change(contract):
+        node = contract
+        for step in path[:-1]:
+            node = node[step] if isinstance(step, int) else node.setdefault(step, {})
+        node[path[-1]] = value
+    return change
+
+
+#: Where the towers contract takes the members the 0783792 pin adds, and the pieces its changes are made of.
+_PRIVACY = ("exposes", 0, "policy", "privacy")
+_RULES = ("exposes", 0, "contract", "dq", "rules")
+_TOPIC = ("exposes", 0, "binding", "properties", "topic")
+_CONSUMER = {"name": "renewal_dashboard", "type": "dashboard"}
+_RULE = {"id": "breaches_are_counted", "severity": "error"}
+_IMAGE = "registry.example.com/towers/runner"
+#: The digest an image is pinned by.
+_IMAGE_DIGEST = "sha256:" + "ab" * 32
+
+
+def _masking(column, strategy, **params):
+    """Mask one towers column by *strategy*, with *params* when there are any."""
+    rule = {"column": column, "strategy": strategy, **({"params": params} if params else {})}
+    return _put(_PRIVACY, {"masking": [rule]})
+
+
+#: What the 0783792 pin accepts in a 0.7.7 contract. The 25581199 pin that flux-spec 0.6.0 carries refused each
+#: of these as an unknown member or a value outside the list, except the last two: it left a binding's topic and an
+#: Airflow task runner open, so they are the controls for the refusals of a topic and of a task runner below.
+REPIN_0783792_ACCEPTS = {
+    "a consumer with an audience and a clearance": _put(
+        ("consumers",), [{**_CONSUMER, "audience": "external", "clearance": "internal"}]),
+    "a contributor key on an expose": _put(_PRIVACY, {"contributorKey": ["tenant_id"]}),
+    "a column scaled within a family": _masking(
+        "monthly_recurring_charge", "scale", family="money_2", minPercent=5, maxPercent=15),
+    "a timestamp shifted by a band of days": _masking("detected_at", "shift", minDays=3, maxDays=60),
+    "a column permuted over its levels": _masking("tenant_segment", "permute"),
+    "cell perturbation with its secret in the environment": _put(_PRIVACY, {
+        "sensitiveSums": "perturb",
+        "perturbation": {"groupBy": ["country"], "basePercent": 10, "secretEnv": "FLUID_DISTORTION_TOWERS"}}),
+    "cell perturbation with its secret in the keyring": _put(_PRIVACY, {
+        "sensitiveSums": "perturb",
+        "perturbation": {"groupBy": ["country"], "secretKeyring": "distortion.towers"}}),
+    "a contract that states its own version": _put(("version",), "1.2.0"),
+    "a condition rule over one row": _put(
+        _RULES, [{**_RULE, "type": "condition", "check": "breach_count >= 0 AND tenancy_count >= 0"}]),
+    "a condition rule over groups of rows": _put(_RULES, [{
+        **_RULE, "type": "condition", "when": "breach_count > 0",
+        "check": "earlier IS NULL OR detected_at >= earlier",
+        "group": {"by": ["tenant_id"], "orderBy": ["detected_at"],
+                  "summaries": {"earlier": {"function": "max", "column": "detected_at", "rows": "before"}}}}]),
+    "an expose whose records a producer outside the build writes": _put(
+        ("exposes", 0, "producer"), {"kind": "external", "system": "tenant billing"}),
+    "a Kafka topic setting on a binding": _put(
+        _TOPIC, {"partitions": 6, "replicationFactor": 3, "cleanupPolicy": "compact"}),
+    "an Airflow task that runs in a container pinned by digest": _airflow(
+        dagId="towers_renewal", taskRunner={"kind": "container", "image": f"{_IMAGE}@{_IMAGE_DIGEST}"}),
+}
+
+#: What it refuses, and where the preview says so. The first nine are narrowings: the 25581199 pin accepted each
+#: of them, a salt or key variable of any name, a version of any length, and any value in a masking rule's
+#: params, a binding's topic or an Airflow task runner, which it left open. The rest are bounds of the new forms.
+REPIN_0783792_REFUSES = {
+    "a hash salt variable outside the FLUID_PII_ namespace": (
+        _masking("country", "hash", saltEnv="TOWERS_SALT"),
+        "$.exposes[0].policy.privacy.masking[0].params.saltEnv"),
+    "a token key variable outside the FLUID_PII_ namespace": (
+        _masking("country", "tokenize", keyEnv="TOWERS_KEY"),
+        "$.exposes[0].policy.privacy.masking[0].params.keyEnv"),
+    "an expose version of more than 256 characters": (
+        _put(("exposes", 0, "version"), "1.0.0-" + "a" * 251), "$.exposes[0].version"),
+    "a mask rule whose smallest move is under 5 percent": (
+        _masking("country", "mask", minPercent=4),
+        "$.exposes[0].policy.privacy.masking[0].params.minPercent: 4 is less than the minimum of 5"),
+    "a mask rule whose family name does not start with a letter": (
+        _masking("country", "mask", family="1x"), "$.exposes[0].policy.privacy.masking[0].params.family"),
+    "a Kafka topic with no partitions": (
+        _put(_TOPIC, {"replicationFactor": 3}),
+        "$.exposes[0].binding.properties.topic: 'partitions' is a required property"),
+    "a Kafka topic that is not an object": (
+        _put(_TOPIC, "orders"), "$.exposes[0].binding.properties.topic: 'orders' is not of type 'object'"),
+    "an Airflow container image named by a tag": (
+        _airflow(dagId="towers_renewal", taskRunner={"kind": "container", "image": f"{_IMAGE}:latest"}),
+        "$.orchestration.airflow.taskRunner.image"),
+    "an Airflow task runner that is not an object": (
+        _airflow(dagId="towers_renewal", taskRunner="bash"),
+        "$.orchestration.airflow.taskRunner: 'bash' is not of type 'object'"),
+    "an audience that is neither internal nor external": (
+        _put(("consumers",), [{**_CONSUMER, "audience": "partner"}]), "$.consumers[0].audience"),
+    "a scale rule whose smallest move is under 5 percent": (
+        _masking("monthly_recurring_charge", "scale", minPercent=4),
+        "$.exposes[0].policy.privacy.masking[0].params.minPercent"),
+    "a shift whose smallest move is under 3 days": (
+        _masking("detected_at", "shift", minDays=2), "$.exposes[0].policy.privacy.masking[0].params.minDays"),
+    "a perturbation without sensitiveSums": (
+        _put(_PRIVACY, {"perturbation": {"groupBy": ["country"]}}),
+        "$.exposes[0].policy.privacy: 'sensitiveSums' is a required property"),
+    "sensitiveSums perturb without a perturbation": (
+        _put(_PRIVACY, {"sensitiveSums": "perturb"}),
+        "$.exposes[0].policy.privacy: 'perturbation' is a required property"),
+    "a perturbation secret outside the FLUID_DISTORTION_ namespace": (
+        _put(_PRIVACY, {
+            "sensitiveSums": "perturb", "perturbation": {"groupBy": ["country"], "secretEnv": "TOWERS_SECRET"}}),
+        "$.exposes[0].policy.privacy.perturbation.secretEnv"),
+    "a perturbation with its secret in both the environment and the keyring": (
+        _put(_PRIVACY, {"sensitiveSums": "perturb", "perturbation": {
+            "groupBy": ["country"], "secretEnv": "FLUID_DISTORTION_TOWERS", "secretKeyring": "distortion.towers"}}),
+        "$.exposes[0].policy.privacy.perturbation: {'groupBy': ['country'], 'secretEnv': 'FLUID_DISTORTION_TOWERS', "
+        "'secretKeyring': 'distortion.towers'}"),
+    "a condition rule without a check": (
+        _put(_RULES, [{**_RULE, "type": "condition"}]),
+        "$.exposes[0].contract.dq.rules[0]: 'check' is a required property"),
+    "a condition rule with a threshold above 1": (
+        _put(_RULES, [{**_RULE, "type": "condition", "check": "breach_count >= 0", "threshold": 1.5}]),
+        "$.exposes[0].contract.dq.rules[0].threshold: 1.5 is greater than the maximum of 1"),
+}
+
+
+def check_preview_repin_0783792(flux_validator) -> list[str]:
+    """The 0.7.7 preview moves to forge-cli 0783792: a 0.7.7 contract, in a
+    bundle that pins fluxVersion 0.5.2, is checked against the new pin, which
+    accepts and refuses what REPIN_0783792_ACCEPTS and REPIN_0783792_REFUSES list."""
+    return _repin_failures(REPIN_0783792_ACCEPTS, REPIN_0783792_REFUSES, flux_validator)
 
 
 def check_pack_from_the_e88301f7_preview(flux_validator) -> list[str]:
@@ -3292,6 +3396,7 @@ def main() -> int:
     failures += check_the_window_widens_in_0_5_5()
     failures += check_preview_repin_471(flux_validator)
     failures += check_preview_repin_255(flux_validator)
+    failures += check_preview_repin_0783792(flux_validator)
     failures += check_pack_from_the_e88301f7_preview(flux_validator)
 
     # 0.6.0: the clock and the clone of a Simulation, and the budget window of RFC-04
@@ -3634,6 +3739,7 @@ def main() -> int:
         + 1   # 0.5.4: the window widens and nothing else in the schema
         + 16  # 0.5.5: the window widens and nothing else in the schema, 8 forms the 471c2602 pin accepts,
               # 6 it refuses, a pack made under the e88301f7 preview refused
+        + 31  # the 0783792 pin of the 0.7.7 preview: 13 forms it accepts and 18 it refuses
         + len(CLONE_PASS) + len(CLONE_REJECT) + len(CLONE_VALIDATOR_REJECTS) + 14   # 0.6.0: the clone vocabulary, its
               # immutability and validator checks, the lower-bound count, a plain clone, the window contract
         + 10  # RFC-09 across releases: window resolves, 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.5.4 and 0.5.5 packs verify, named

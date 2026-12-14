@@ -1,5 +1,67 @@
 # Changelog
 
+## Unreleased
+
+The FLUID 0.7.7 preview is re-pinned from forge-cli commit `25581199` to
+`0783792`, the commit of forge-cli v0.50.1 (`vendor/fluid-preview/pins.json`,
+sha256 `60175121`). The specification and the FLUX schema are unchanged. The
+old pin refused a contract that uses any of the fields in the first list below
+with "fails FLUID 0.7.7 (preview)". The move adds them. It also narrows five
+things, listed second: the old pin left three blocks open and accepted any
+value there, accepted any upper-case name for a salt or key variable, and set
+no limit on the length of a version.
+
+What the new pin adds to a 0.7.7 contract, each refused by the old pin:
+
+- forge-cli #1217: a contract may state its own `version`, a semantic version.
+- forge-cli #1220, #1242 and #1249: an expose's `policy.privacy` may carry a
+  `contributorKey`, and a `masking` rule may use the strategies `scale`,
+  `shift` and `permute`.
+- forge-cli #1255: a consumer may carry an `audience` (`internal` or
+  `external`) and a `clearance` (one of four levels, from `public` to
+  `restricted`), and `policy.privacy` may carry `sensitiveSums` (`suppress` or
+  `perturb`) and a `perturbation` (`groupBy`, `basePercent`, and one of
+  `secretEnv` and `secretKeyring`, at most one of them). Each of `perturbation`
+  and `sensitiveSums: perturb` needs the other.
+- forge-cli #1279: a data-quality rule may be of type `condition`, with a
+  `check` (required), a `when` and a `group` (`by`, `orderBy`, `summaries`),
+  and an expose may carry a `producer`, which says that something outside the
+  build writes its records.
+
+What the new pin narrows. A bundle whose contract uses any of these forms is
+refused where the old pin accepted it:
+
+- forge-cli #1220, #1242 and #1249: a masking rule's `params` was an open
+  object that typed only `saltEnv`, `keyEnv`, `keepFirst` and `keepLast`; any
+  other member took any value, whatever the strategy. It now also types
+  `family` (a letter, then up to 62 letters, digits or underscores),
+  `minPercent` (5 to 99), `maxPercent` (15 up to, not including, 100),
+  `minDays` (3 to 3649), `maxDays` (60 to 3650), `secretEnv`
+  (`FLUID_DISTORTION_` and then 1 to 100 upper-case letters, digits or
+  underscores) and `secretKeyring` (`distortion.` and then 1 to 117 letters,
+  digits or `_.:-`).
+- forge-cli #1279: a masking rule's `params.saltEnv` and `params.keyEnv` must
+  name a variable that starts with `FLUID_PII_` and has at least one more
+  character. The old pin accepted any upper-case name of up to 128 characters.
+- forge-cli #1279: a binding's `properties.topic` was open. It is now an
+  object with `partitions` (an integer from 1) required, and `replicationFactor`,
+  `cleanupPolicy`, `key` and `config` as its only other members.
+- forge-cli #1279: an Airflow orchestration's `taskRunner` was open. It is now
+  an object with `kind` (`bash`, `container` or `kubernetes`), `image` (pinned
+  by a sha256 digest) and `release`; `image` and `release` need a `kind` of
+  `container` or `kubernetes`.
+- forge-cli #1279: a semantic version (an expose's `version`, a consumed
+  product's `contractVersion`, a model's `version`) is at most 256 characters.
+
+A pack that an earlier release made verifies with that release (VERSIONING.md,
+FLUID previews).
+
+The regression suite gains 31 preview checks: 13 forms the new pin accepts and
+18 it refuses and says where. 29 of them fail against the old pin's bytes. The
+other two accept a Kafka topic setting and an Airflow image pinned by digest:
+the old pin accepted any value there, so they are the controls for the
+refusals of a topic and of a task runner.
+
 ## 0.6.0 - 2026-12-06
 
 Specification 0.6.0
