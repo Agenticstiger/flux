@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -37,6 +35,11 @@ jobs:
 
   deploy:
     needs: build
+    # Only this job may publish. The build job runs `npm ci` and the docs build, so it keeps the read-only
+    # token above. Deploying needs neither contents nor pages: read.
+    permissions:
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
     environment:
       name: github-pages
