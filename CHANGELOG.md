@@ -2,9 +2,22 @@
 
 ## Unreleased
 
+Every validator the package builds now starts from an empty `referencing` registry,
+so a `$ref` that points outside a schema is left unresolved and is never fetched
+over the network. jsonschema fetches such a reference by default and warns that it
+will stop. The package declares `referencing`, which it now imports directly. No
+schema in the repository holds a remote `$ref`.
+
+## 0.6.1 - 2026-12-14
+
+Specification 0.6.1
+([schema-diffs/diff-0.6.0-to-0.6.1.md](schema-diffs/diff-0.6.0-to-0.6.1.md)).
+The FLUX schema only widens its window. Every FLUX document valid under 0.6.0
+stays valid, and a bundle with a 0.7.7 contract can change result.
+
 The FLUID 0.7.7 preview is re-pinned from forge-cli commit `25581199` to
 `0783792`, the commit of forge-cli v0.50.1 (`vendor/fluid-preview/pins.json`,
-sha256 `60175121`). The specification and the FLUX schema are unchanged. The
+sha256 `60175121`). The FLUX schema changes only in its window. The
 old pin refused a contract that uses any of the fields in the first list below
 with "fails FLUID 0.7.7 (preview)". The move adds them. It also narrows five
 things, listed second: the old pin left three blocks open and accepted any
@@ -44,17 +57,34 @@ refused where the old pin accepted it:
   name a variable that starts with `FLUID_PII_` and has at least one more
   character. The old pin accepted any upper-case name of up to 128 characters.
 - forge-cli #1279: a binding's `properties.topic` was open. It is now an
-  object with `partitions` (an integer from 1) required, and `replicationFactor`,
-  `cleanupPolicy`, `key` and `config` as its only other members.
+  object with `partitions` (an integer from 1) required, and `replicationFactor`
+  (-1 or an integer from 1), `cleanupPolicy` (`delete`, `compact` or
+  `compact,delete`), `key` (a non-empty list of distinct column names) and
+  `config` (string values only) as its only other members.
 - forge-cli #1279: an Airflow orchestration's `taskRunner` was open. It is now
   an object with `kind` (`bash`, `container` or `kubernetes`), `image` (pinned
-  by a sha256 digest) and `release`; `image` and `release` need a `kind` of
-  `container` or `kubernetes`.
+  by a sha256 digest, at most 255 characters) and `release` (an absolute path of
+  at most 512 characters) as its only members; `image` and `release` need a
+  `kind` of `container` or `kubernetes`.
 - forge-cli #1279: a semantic version (an expose's `version`, a consumed
   product's `contractVersion`, a model's `version`) is at most 256 characters.
 
 A pack that an earlier release made verifies with that release (VERSIONING.md,
 FLUID previews).
+
+- **schema**: `schema/flux-schema-0.6.1.json`, with the `fluxVersion` window
+  `["0.3.0", "0.4.0", "0.4.1", "0.5.0", "0.5.1", "0.5.2", "0.5.3", "0.5.4", "0.5.5", "0.6.0", "0.6.1"]`;
+  `flux-schema-latest.json` aliases it, the UI hints regenerate as
+  `flux-ui-hints-0.6.1.json`, and `flux_spec.SCHEMA_VERSION` and the package
+  version are `0.6.1`. `flux-schema-0.6.0.json` is immutable and refuses
+  `fluxVersion: "0.6.1"`; the two files differ in their id, the version their
+  description names and the window alone.
+- **enforcement and bundle**: `flux-enforcement-0.6.0.json` and
+  `flux-manifest-0.5.0.json` are unchanged.
+- **evidence packs**: `verify` checks a pack's 0.7.7 contracts against the
+  preview this release carries, so a pack that 0.6.0 made from a contract with
+  one of the refused forms no longer verifies and says `bundle no longer
+  validates against flux-schema-0.6.0.json`. Verify it with flux-spec 0.6.0.
 
 The regression suite gains 31 preview checks: 13 forms the new pin accepts and
 18 it refuses and says where. 29 of them fail against the old pin's bytes. The
@@ -62,13 +92,14 @@ other two accept a Kafka topic setting and an Airflow image pinned by digest:
 the old pin accepted any value there, so they are the controls for the
 refusals of a topic and of a task runner.
 
-The package asks for `jsonschema` 4.18 or newer, and for `referencing`. It had no
-lower bound. 4.18 is the first release built on the `referencing` library, and
-the test suite passes with 4.18.0 installed. Every validator the package builds now
-starts from an empty registry, so a `$ref` that points outside a schema is left
-unresolved and is never fetched over the network. jsonschema fetches such a
-reference by default and warns that it will stop. No schema in the repository holds
-a remote `$ref`.
+The regression suite also checks that the immutable 0.6.0 file refuses
+`fluxVersion: "0.6.1"` and differs from 0.6.1 in its id, its description's
+version and the window alone, and that a pack made while the preview accepted
+`params.saltEnv: TOWERS_SALT` no longer verifies.
+
+The package asks for `jsonschema` 4.18 or newer. It had no lower bound. 4.18 is the
+first release built on the `referencing` library, and the test suite passes with
+4.18.0 installed.
 
 ## 0.6.0 - 2026-12-06
 

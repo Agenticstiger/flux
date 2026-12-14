@@ -34,7 +34,7 @@ a slice of your records instead.
 
 | Package | Latest on PyPI | Used here for | Status |
 |---|---|---|---|
-| `flux-spec` | 0.6.0 | validating the bundle (the engine installs it) | released; flux-sim-engine 0.16.0 installs 0.6.0, the newest it accepts |
+| `flux-spec` | 0.6.1 | validating the bundle (the engine installs it) | released; flux-sim-engine 0.16.0 installs 0.6.1, the newest it accepts |
 | `flux-sim-engine` | 0.16.0 | `fluxsim validate`, `run`, `verify` and `ship` | released; reads a profile from 0.6.0 |
 | `data-product-forge` | 0.45.0 | `fluid init --discover` and `fluid profile` | released; `fluid profile` from 0.31.0, profile format 1-4-0 from 0.40.0, 1-5-0 from 0.43.0, and 1-6-0 in 0.45.0 |
 | `flux-stats` | 0.16.0 | the statistics behind the engine and `fluid profile` | released with the engine, at its version; the `[profile]` extra installs it |
