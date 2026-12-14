@@ -6,8 +6,8 @@
       "fluidVersion": "0.7.7",
       "repository": "https://github.com/Agenticstiger/forge-cli",
       "path": "fluid_build/schemas/fluid-schema-0.7.7.json",
-      "commit": "25581199579097d61ed0d79fc3ea04e4893d8341",
-      "sha256": "866455c0a581e39ecab627f28d8d59764f28814f6ef646c3c7e8d6c437e33627"
+      "commit": "0783792192a867636f0a8bcd3a20525a702ee61e",
+      "sha256": "60175121353a57d15e6f2b64a192eb30b04cb5fbd3e137f16dbdfde3b9722ca7"
     }
   ]
 }
