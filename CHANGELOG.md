@@ -62,6 +62,10 @@ other two accept a Kafka topic setting and an Airflow image pinned by digest:
 the old pin accepted any value there, so they are the controls for the
 refusals of a topic and of a task runner.
 
+The package asks for `jsonschema` 4.18 or newer. It had no lower bound. 4.18 is the
+first release built on the `referencing` library, and the test suite passes with
+4.18.0 installed.
+
 ## 0.6.0 - 2026-12-06
 
 Specification 0.6.0
