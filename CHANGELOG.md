@@ -62,9 +62,13 @@ other two accept a Kafka topic setting and an Airflow image pinned by digest:
 the old pin accepted any value there, so they are the controls for the
 refusals of a topic and of a task runner.
 
-The package asks for `jsonschema` 4.18 or newer. It had no lower bound. 4.18 is the
-first release built on the `referencing` library, and the test suite passes with
-4.18.0 installed.
+The package asks for `jsonschema` 4.18 or newer, and for `referencing`. It had no
+lower bound. 4.18 is the first release built on the `referencing` library, and
+the test suite passes with 4.18.0 installed. Every validator the package builds now
+starts from an empty registry, so a `$ref` that points outside a schema is left
+unresolved and is never fetched over the network. jsonschema fetches such a
+reference by default and warns that it will stop. No schema in the repository holds
+a remote `$ref`.
 
 ## 0.6.0 - 2026-12-06
 

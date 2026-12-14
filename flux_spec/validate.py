@@ -51,11 +51,24 @@ try:
     import rfc8785
     import yaml
     from jsonschema import Draft202012Validator, FormatChecker
+    from referencing import Registry
 except ImportError:  # pragma: no cover
-    sys.exit("validate.py requires: pip install jsonschema pyyaml rfc8785")
+    sys.exit("validate.py requires: pip install 'jsonschema>=4.18' pyyaml rfc8785")
 
 from . import enforce
 from ._paths import REPO, schema_dir, vendor_fluid_dir, vendor_fluid_preview_dir
+
+
+def schema_validator(schema: dict, *, format_checker=None) -> Draft202012Validator:
+    """A validator for *schema* that never fetches a `$ref`.
+
+    jsonschema retrieves a reference it cannot find over the network, and warns that it will stop doing so.
+    This validator starts from an empty registry: a `$ref` that points outside the schema raises
+    `referencing.exceptions.Unresolvable` where it is reached, and one inside it (`#/$defs/...`) resolves as
+    usual. Every validator in this package is built here; tests/test_regression.py checks that.
+    """
+    return Draft202012Validator(schema, format_checker=format_checker, registry=Registry())
+
 
 FLUX_SCHEMA_PATH = schema_dir() / "flux-schema-latest.json"
 FLUID_VENDOR_DIR = vendor_fluid_dir()
@@ -625,7 +638,7 @@ class Bundle:
         if version not in self._fluid_validators:
             schema_file = fluid_schema_file(version)
             self._fluid_validators[version] = (
-                Draft202012Validator(json.loads(schema_file.read_text(encoding="utf-8")), format_checker=FormatChecker())
+                schema_validator(json.loads(schema_file.read_text(encoding="utf-8")), format_checker=FormatChecker())
                 if schema_file is not None
                 else None
             )
@@ -1148,7 +1161,7 @@ class Bundle:
 def main(argv: list[str]) -> int:
     flux_schema = json.loads(FLUX_SCHEMA_PATH.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(flux_schema)
-    flux_validator = Draft202012Validator(flux_schema, format_checker=FormatChecker())
+    flux_validator = schema_validator(flux_schema, format_checker=FormatChecker())
 
     if argv:
         bundle_dirs = [Path(a) for a in argv]

@@ -37,6 +37,7 @@ sys.path.insert(0, str(REPO / "scripts"))
 from validate import Bundle, canonical_digest  # noqa: E402
 import enforce  # noqa: E402
 import bundle as bundle_tool  # noqa: E402
+import validate as validate_module  # noqa: E402  (this IS flux_spec.validate, see scripts/validate.py)
 
 SCHEMA = json.loads((REPO / "schema" / "flux-schema-latest.json").read_text(encoding="utf-8"))
 VALIDATOR = Draft202012Validator(SCHEMA, format_checker=FormatChecker())
@@ -3327,6 +3328,88 @@ def check_the_enforcement_gate_answers_a_policy_it_cannot_digest_and_a_skill_it_
     return failures
 
 
+def check_validators_never_fetch_a_remote_ref(flux_validator) -> list[str]:
+    """No validator the package builds fetches a `$ref` from another host.
+
+    jsonschema's default fetches a `$ref` it cannot find, over the network. A schema whose `$ref` names a URL must
+    leave it unresolved: validation raises where the reference is reached, and a local server that would have served
+    the schema sees no request. Every validator comes from `schema_validator`, which starts from an empty registry.
+    """
+    import ast
+    import http.server
+    import threading
+
+    from referencing.exceptions import Unresolvable
+
+    failures: list[str] = []
+    requests: list[str] = []
+
+    class Serve(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(self.path)
+            body = json.dumps({"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "string"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Serve)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}/remote.json"
+        schema = {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {"field": {"$ref": url}},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            schema_file = Path(tmp) / "probe.json"
+            schema_file.write_text(json.dumps(schema), encoding="utf-8")
+            real = validate_module.fluid_schema_file
+            validate_module.fluid_schema_file = lambda version: schema_file
+            try:
+                built = {
+                    "the validator a pack's schemaId names": bundle_tool._validator_for(schema_file, None),
+                    "the FLUID validator of a bundle": Bundle(Path(tmp), flux_validator)._fluid_validator("0.0.0"),
+                }
+            finally:
+                validate_module.fluid_schema_file = real
+            for label, validator in built.items():
+                requests.clear()
+                try:
+                    list(validator.iter_errors({"field": 1}))
+                    unresolved = False
+                except Exception as exc:  # noqa: BLE001 (an unresolved reference raises where it is reached)
+                    unresolved = isinstance(exc, Unresolvable)
+                if requests:
+                    failures.append(f"[remote ref] {label} fetched {requests[0]} from another host")
+                if not unresolved:
+                    failures.append(f"[remote ref] {label} resolved a $ref that names another host")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    direct = []
+    for source in sorted((REPO / "flux_spec").glob("*.py")):
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        helper = next((n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "schema_validator"), None)
+        inside = range(helper.lineno, helper.end_lineno + 1) if helper else range(0)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
+                owner = getattr(getattr(node.func, "value", None), "id", "")
+                builds = re.fullmatch(r"Draft\d+Validator|validator_for", name) or (owner == "jsonschema" and name == "validate")
+                if builds and node.lineno not in inside:
+                    direct.append(f"{source.name}:{node.lineno}")
+    if direct:
+        failures.append("[remote ref] a validator is built outside schema_validator, on the default registry: " + ", ".join(direct))
+    return failures
+
+
 def main() -> int:
     failures = []
 
@@ -3693,6 +3776,7 @@ def main() -> int:
     failures += check_a_number_that_is_not_finite_never_satisfies_a_numeric_gate(flux_validator)
     failures += check_the_enforcement_gate_answers_a_policy_it_cannot_digest_and_a_skill_it_cannot_read(flux_validator)
     failures += check_hostile_yaml_never_raises_through_validate_pack_and_verify(flux_validator)
+    failures += check_validators_never_fetch_a_remote_ref(flux_validator)
 
     # a bundle that does not validate must never be packed
     with tempfile.TemporaryDirectory() as tmp:
@@ -3748,6 +3832,8 @@ def main() -> int:
         + 1   # RFC-09 the manifest write never follows a link that appears after that refusal
         + 7   # RFC-09 verify refuses .., absolute, symlink, hard link, FIFO, beside-the-directory
               # members and an archive above the member cap
+        + 5   # no validator fetches a remote $ref: the pack and FLUID validators each make no request and leave it
+              # unresolved, and no validator is built outside schema_validator
     )
     if failures:
         print(f"FAIL — {len(failures)}/{total} checks failed")
