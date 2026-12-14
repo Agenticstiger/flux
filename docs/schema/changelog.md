@@ -6,6 +6,36 @@ description: "A human-written diff for each released pair of FLUX schema version
 
 One human-written diff per released version pair. The regression suite pins every behavioral change.
 
+## 0.6.0 → 0.6.1
+
+**The FLUX schema only widens its window; the FLUID 0.7.7 preview moves to a
+newer pin.** Every FLUX document that validated under 0.6.0 validates under
+0.6.1 (regression-asserted). A bundle's FLUID 0.7.7 contracts are checked
+against the new pin, which accepts a contract's own `version`, privacy
+distortion, a consumer's `audience` and `clearance`, `condition` rules and an
+expose's `producer`, and refuses five forms the old pin accepted.
+
+- The 0.7.7 preview is re-pinned from forge-cli commit `25581199` to
+  `0783792`, the commit of forge-cli v0.50.1 (forge-cli #1217, #1220, #1242,
+  #1249, #1255, #1279 and #1184).
+- Refused now, accepted by 0.6.0: a masking rule's `params` outside their
+  bounds or names (`minPercent`, `maxPercent`, `minDays`, `maxDays`, `family`,
+  `secretEnv`, `secretKeyring`); a `saltEnv` or `keyEnv` that does not start
+  with `FLUID_PII_`; a Kafka `topic` that is not an object with `partitions`
+  or whose members break their rules (`replicationFactor`, `cleanupPolicy`,
+  `key`, `config`); an Airflow `taskRunner` that is not an object with a
+  `kind`, a digest-pinned `image` and a `release` path, or has another member;
+  and a semantic version of more than 256 characters.
+- A pack that 0.6.0 made from a contract with one of those forms no longer
+  verifies under 0.6.1: it reports `bundle no longer validates against
+  flux-schema-0.6.0.json` and names the path. Verify it with flux-spec 0.6.0.
+  The move does not reset the window (VERSIONING.md, FLUID previews).
+- `fluxVersion` enum widens to
+  `["0.3.0", "0.4.0", "0.4.1", "0.5.0", "0.5.1", "0.5.2", "0.5.3", "0.5.4", "0.5.5", "0.6.0", "0.6.1"]`.
+- `$id` → `flux-schema-0.6.1.json`; `flux-schema-latest.json` aliases 0.6.1;
+  UI hints regenerate as `flux-ui-hints-0.6.1.json`. The enforcement contract
+  keeps its 0.6.0 file and the bundle manifest its 0.5.0 file.
+
 ## 0.5.5 → 0.6.0
 
 **Additive: a Simulation gains `spec.clock` and `spec.clone`, and the

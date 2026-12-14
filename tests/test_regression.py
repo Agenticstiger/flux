@@ -894,6 +894,34 @@ def check_the_window_widens_in_0_5_5() -> list[str]:
     return failures
 
 
+def check_the_window_widens_in_0_6_1() -> list[str]:
+    """0.6.1 only widens the window of the FLUX schema (schema-diffs/diff-0.6.0-to-0.6.1.md): the immutable 0.6.0
+    file refuses a 0.6.1 document, and the two files differ in their id, the version their description names and
+    the window. The FLUID 0.7.7 preview's pin move is not the FLUX schema's (check_preview_repin_0783792)."""
+    failures = []
+    schema_060 = json.loads((REPO / "schema" / "flux-schema-0.6.0.json").read_text(encoding="utf-8"))
+    schema_061 = json.loads((REPO / "schema" / "flux-schema-0.6.1.json").read_text(encoding="utf-8"))
+    document = copy.deepcopy(sim_exact_077_055)
+    document["fluxVersion"] = "0.6.1"
+    if not list(Draft202012Validator(schema_060).iter_errors(document)):
+        failures.append("[schema] a 0.6.1 document should fail the immutable 0.6.0 schema (fluxVersion window)")
+    if list(Draft202012Validator(schema_061).iter_errors(document)):
+        failures.append("[schema] a 0.6.1 document should pass the 0.6.1 schema")
+    if schema_061["properties"]["fluxVersion"]["enum"] != schema_060["properties"]["fluxVersion"]["enum"] + ["0.6.1"]:
+        failures.append("[schema] the 0.6.1 window is not the 0.6.0 window and 0.6.1")
+
+    def without_the_version(schema, version):
+        stripped = copy.deepcopy(schema)
+        stripped.pop("$id")
+        stripped["description"] = stripped["description"].replace(f"FLUX v{version} ", "FLUX v<version> ")
+        stripped["properties"]["fluxVersion"].pop("enum")
+        return stripped
+
+    if without_the_version(schema_060, "0.6.0") != without_the_version(schema_061, "0.6.1"):
+        failures.append("[schema] 0.6.1 changes something besides its id, its description and the window")
+    return failures
+
+
 # --- 0.6.0: a clock, a living clone and a budget window ------------------------
 
 CLONE_EXAMPLE = REPO / "examples" / "gym-membership-clone"
@@ -1512,6 +1540,38 @@ def check_pack_from_the_e88301f7_preview(flux_validator) -> list[str]:
                     "fails FLUID 0.7.7 (preview): $.orchestration.airflow.dagId")
         if rc == 0 or not all(fragment in said for fragment in expected):
             return [f"[bundle] a pack made under the looser 0.7.7 preview was not refused for its DAG id: {said.strip()}"]
+    return []
+
+
+def check_pack_from_the_25581199_preview(flux_validator) -> list[str]:
+    """A pack made while the 0.7.7 preview admitted a hash salt variable of any upper-case name, as flux-spec
+    0.6.0's 25581199 pin did, no longer verifies, and says why (VERSIONING.md, FLUID previews)."""
+    validate_impl = sys.modules[Bundle.__module__]
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        # a stand-in for the old pin: this preview with the salt variable's name rule put back
+        looser = json.loads((PREVIEW_DIR / "fluid-schema-0.7.7.json").read_text(encoding="utf-8"))
+        salt = looser["$defs"]["exposePolicy"]["properties"]["privacy"]["properties"]["masking"]["items"][
+            "properties"]["params"]["properties"]["saltEnv"]
+        salt["pattern"] = "^[A-Z_][A-Z0-9_]{0,127}$"
+        looser_dir = tmp / "looser-preview"
+        looser_dir.mkdir()
+        (looser_dir / "fluid-schema-0.7.7.json").write_text(json.dumps(looser), encoding="utf-8")
+        source = tmp / "source"
+        _towers_on(source, "0.7.7", "0.7.7", change=_masking("country", "hash", saltEnv="TOWERS_SALT"))
+        real = validate_impl.FLUID_PREVIEW_DIR
+        validate_impl.FLUID_PREVIEW_DIR = looser_dir
+        try:
+            rc, archive = _pack_as("0.6.0", source, tmp / "bundle", tmp / "dist")
+        finally:
+            validate_impl.FLUID_PREVIEW_DIR = real
+        if rc != 0:
+            return ["[bundle] could not pack a salt variable outside FLUID_PII_ under a looser 0.7.7 preview, so its refusal is untested"]
+        rc, said = _verify_output(archive, flux_validator)
+        expected = ("bundle no longer validates against flux-schema-0.6.0.json",
+                    "fails FLUID 0.7.7 (preview): $.exposes[0].policy.privacy.masking[0].params.saltEnv")
+        if rc == 0 or not all(fragment in said for fragment in expected):
+            return [f"[bundle] a pack made under the looser 0.7.7 preview was not refused for its salt variable: {said.strip()}"]
     return []
 
 
@@ -3398,11 +3458,15 @@ def main() -> int:
     failures += check_preview_repin_255(flux_validator)
     failures += check_preview_repin_0783792(flux_validator)
     failures += check_pack_from_the_e88301f7_preview(flux_validator)
+    failures += check_pack_from_the_25581199_preview(flux_validator)
 
     # 0.6.0: the clock and the clone of a Simulation, and the budget window of RFC-04
     failures += check_the_clone_vocabulary_of_0_6_0(flux_validator)
     failures += check_the_clone_checks_stay_linear(flux_validator)
     failures += _window_vector_failures()
+
+    # 0.6.1: the window widens and nothing else in the schema
+    failures += check_the_window_widens_in_0_6_1()
 
     # ref-like keys inside free-form payloads must not be flagged
     with tempfile.TemporaryDirectory() as tmp:
@@ -3740,6 +3804,7 @@ def main() -> int:
         + 16  # 0.5.5: the window widens and nothing else in the schema, 8 forms the 471c2602 pin accepts,
               # 6 it refuses, a pack made under the e88301f7 preview refused
         + 31  # the 0783792 pin of the 0.7.7 preview: 13 forms it accepts and 18 it refuses
+        + 2   # 0.6.1: the window widens and nothing else in the schema, a pack made under the 25581199 preview refused
         + len(CLONE_PASS) + len(CLONE_REJECT) + len(CLONE_VALIDATOR_REJECTS) + 14   # 0.6.0: the clone vocabulary, its
               # immutability and validator checks, the lower-bound count, a plain clone, the window contract
         + 10  # RFC-09 across releases: window resolves, 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.5.4 and 0.5.5 packs verify, named
