@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Every validator the package builds now starts from an empty `referencing` registry,
+so a `$ref` that points outside a schema is left unresolved and is never fetched
+over the network. jsonschema fetches such a reference by default and warns that it
+will stop. The package declares `referencing`, which it now imports directly. No
+schema in the repository holds a remote `$ref`.
+
 ## 0.6.1 - 2026-12-14
 
 Specification 0.6.1

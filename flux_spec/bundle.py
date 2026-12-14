@@ -56,7 +56,7 @@ import tempfile
 import zlib
 from pathlib import Path
 
-from .validate import Bundle, bounded_line, load_yaml_docs
+from .validate import Bundle, bounded_line, load_yaml_docs, schema_validator
 from ._paths import REPO, schema_dir
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -119,7 +119,7 @@ def _validator_for(schema_path: Path, given) -> Draft202012Validator:
     given_schema = getattr(given, "schema", None)
     if isinstance(given_schema, dict) and given_schema.get("$id") == schema.get("$id"):
         return given
-    return Draft202012Validator(schema, format_checker=FormatChecker())
+    return schema_validator(schema, format_checker=FormatChecker())
 
 
 def merkle_root(files: dict[str, str]) -> str:
@@ -310,7 +310,7 @@ def pack(directory: Path, out_dir: Path, validator) -> int:
         for e in errors[:10]:
             print(f"       {bounded_line(e)}")
         return 1
-    Draft202012Validator(json.loads(MANIFEST_SCHEMA_PATH.read_text(encoding="utf-8"))).validate(manifest)
+    schema_validator(json.loads(MANIFEST_SCHEMA_PATH.read_text(encoding="utf-8"))).validate(manifest)
 
     try:
         _write_manifest(directory / MANIFEST_NAME, manifest)
@@ -462,7 +462,7 @@ def verify(archive: Path, validator=None) -> int:
                 manifest = json.loads(
                     manifest_path.read_text(encoding="utf-8"), parse_constant=_refuse_constant, parse_float=_finite_float
                 )
-                Draft202012Validator(json.loads(MANIFEST_SCHEMA_PATH.read_text(encoding="utf-8"))).validate(manifest)
+                schema_validator(json.loads(MANIFEST_SCHEMA_PATH.read_text(encoding="utf-8"))).validate(manifest)
             except RecursionError:
                 # json decodes a nested array or object by recursion.
                 problems.append(f"{MANIFEST_NAME} is nested too deeply to read")
@@ -536,7 +536,7 @@ def main(argv=None) -> int:
     v.add_argument("archive", type=Path)
     args = ap.parse_args(argv)
 
-    validator = Draft202012Validator(json.loads(SCHEMA_PATH.read_text(encoding="utf-8")), format_checker=FormatChecker())
+    validator = schema_validator(json.loads(SCHEMA_PATH.read_text(encoding="utf-8")), format_checker=FormatChecker())
     if args.cmd == "pack":
         return pack(args.directory, args.out, validator)
     return verify(args.archive, validator)
