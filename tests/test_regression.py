@@ -2803,7 +2803,13 @@ def check_a_scalar_pyyaml_cannot_build_is_unreadable_yaml_by_its_position(flux_v
             except Exception as exc:  # noqa: BLE001 (a raise is the failure)
                 failures.append(f"[scalars] load_yaml_docs raised {type(exc).__name__} on {label}")
                 continue
-            if docs or error != f"unreadable YAML: {why} (line 2, column 4)":
+            # PyYAML 6.0.5 and later refuse a sexagesimal integer of more than 1,000 parts themselves, before the
+            # integer is read, and say so without a position. Either way the document is refused and nothing raises.
+            theirs = "unreadable YAML: while constructing a sexagesimal int"
+            ok = error == f"unreadable YAML: {why} (line 2, column 4)" or (
+                label == "a sexagesimal integer of 3,000 parts, whose value is too long" and error == theirs
+            )
+            if docs or not ok:
                 failures.append(f"[scalars] {label} was not refused as '{why}' at (line 2, column 4): {len(docs)} documents, {error}")
         for label, spelling in read.items():
             try:
