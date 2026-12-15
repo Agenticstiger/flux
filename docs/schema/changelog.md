@@ -21,11 +21,13 @@ expose's `producer`, and refuses five forms the old pin accepted.
 - Refused now, accepted by 0.6.0: a masking rule's `params` outside their
   bounds or names (`minPercent`, `maxPercent`, `minDays`, `maxDays`, `family`,
   `secretEnv`, `secretKeyring`); a `saltEnv` or `keyEnv` that does not start
-  with `FLUID_PII_`; a Kafka `topic` that is not an object with `partitions`
-  or whose members break their rules (`replicationFactor`, `cleanupPolicy`,
-  `key`, `config`); an Airflow `taskRunner` that is not an object with a
-  `kind`, a digest-pinned `image` and a `release` path, or has another member;
-  and a semantic version of more than 256 characters.
+  with `FLUID_PII_`; a binding's `properties.topic`, on any platform, that is
+  not an object with `partitions` or whose members break their rules
+  (`replicationFactor`, `cleanupPolicy`, `key`, `config`); an Airflow
+  `taskRunner` that is not an object with a `kind`, an `image` pinned by a digest
+  (its name in lower case) and a `release` path (letters, digits, `_`, `.` and
+  `-` in each segment), or has another member; and a semantic version of more
+  than 256 characters.
 - A pack that 0.6.0 made from a contract with one of those forms no longer
   verifies under 0.6.1: it reports `bundle no longer validates against
   flux-schema-0.6.0.json` and names the path. Verify it with flux-spec 0.6.0.

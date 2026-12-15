@@ -35,10 +35,10 @@ the window.
   - forge-cli #1279: a data-quality rule may be of type `condition`, with a
     `check` (required), a `when` and a `group` (`by`, `orderBy`,
     `summaries`); an expose may carry a `producer`, which says that something
-    outside the build writes its records; a Kafka binding's `properties.topic`
-    is typed; an Airflow orchestration's `taskRunner` is typed; `saltEnv` and
-    `keyEnv` take a name that starts with `FLUID_PII_`; and a semantic version
-    is at most 256 characters.
+    outside the build writes its records; a binding's `properties.topic` is
+    typed, whatever the binding's platform; an Airflow orchestration's
+    `taskRunner` is typed; `saltEnv` and `keyEnv` take a name that starts with
+    `FLUID_PII_`; and a semantic version is at most 256 characters.
   - forge-cli #1184: descriptions only.
 
 ## What 0.6.0 accepted that 0.6.1 refuses
@@ -50,8 +50,8 @@ Each of these validated under 0.6.0 and fails under 0.6.1 with
 |---|---|---|
 | A masking rule whose `params` holds `minPercent` outside 5 to 99, `maxPercent` from 100 or below 15, `minDays` outside 3 to 3649, `maxDays` outside 60 to 3650, or a `family` that is not a letter followed by up to 62 letters, digits or underscores; a value of another type for any of these; a `secretEnv` that is not `FLUID_DISTORTION_` followed by 1 to 100 of `A-Z0-9_`; or a `secretKeyring` that is not `distortion.` followed by 1 to 117 of `A-Za-z0-9_.:-`. The old pin took any value under any strategy | the masking rule types these parameters, and a secret may only come from the names reserved for it | a value inside the bound, and a variable or keyring entry with the reserved prefix |
 | A masking rule's `params.saltEnv` or `params.keyEnv` that is not `FLUID_PII_` followed by 1 to 118 of `A-Z0-9_`. The old pin took any upper-case name of up to 128 characters | the environment also holds the operator's other credentials, so these names have their own namespace | a variable named `FLUID_PII_...` |
-| A Kafka binding's `properties.topic` that is not an object, has no `partitions` (an integer from 1), has a `replicationFactor` that is not -1 or an integer from 1, a `cleanupPolicy` outside `delete`, `compact` and `compact,delete`, a `key` that is empty or repeats a column, a `config` with a value that is not a string, or a member besides `partitions`, `replicationFactor`, `cleanupPolicy`, `key` and `config` | the topic block is typed | an object that follows those rules, with any other setting under `config` |
-| An Airflow orchestration's `taskRunner` that is not an object, has a `kind` other than `bash`, `container` or `kubernetes`, has an `image` that is not pinned by a sha256 digest or is longer than 255 characters, a `release` that is not an absolute path of at most 512 characters, an `image` or `release` without a `kind` of `container` or `kubernetes`, or a member besides `kind`, `image` and `release` | the task runner is typed | an object that follows those rules |
+| A binding's `properties.topic`, whatever the binding's platform, that is not an object, has no `partitions` (an integer from 1), has a `replicationFactor` that is not -1 or an integer from 1, a `cleanupPolicy` outside `delete`, `compact` and `compact,delete`, a `key` that is empty or repeats a column, a `config` with a value that is not a string, or a member besides `partitions`, `replicationFactor`, `cleanupPolicy`, `key` and `config` | the topic block is typed | an object that follows those rules, with any other setting under `config` |
+| An Airflow orchestration's `taskRunner` that is not an object, has a `kind` other than `bash`, `container` or `kubernetes`, has an `image` that is not a lower-case name pinned by `@sha256:` and 64 lower-case hex digits (a tag may come before the digest) or is longer than 255 characters, a `release` that is not an absolute path of one segment or more and at most 512 characters, whose segments hold only letters, digits, `_`, `.` and `-` and do not start with `.` or `-`, an `image` or `release` without a `kind` of `container` or `kubernetes`, or a member besides `kind`, `image` and `release` | the task runner is typed | an object that follows those rules |
 | A semantic version of more than 256 characters (an expose's `version`, a consumed product's `contractVersion`, a model's `version`) | length cap | a shorter version |
 
 The refusal names the path: for example
