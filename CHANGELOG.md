@@ -1,13 +1,5 @@
 # Changelog
 
-## Unreleased
-
-Every validator the package builds now starts from an empty `referencing` registry,
-so a `$ref` that points outside a schema is left unresolved and is never fetched
-over the network. jsonschema fetches such a reference by default and warns that it
-will stop. The package declares `referencing`, which it now imports directly. No
-schema in the repository holds a remote `$ref`.
-
 ## 0.6.1 - 2026-12-14
 
 Specification 0.6.1
@@ -100,6 +92,12 @@ version and the window alone, and that a pack made while the preview accepted
 The package asks for `jsonschema` 4.18 or newer. It had no lower bound. 4.18 is the
 first release built on the `referencing` library, and the test suite passes with
 4.18.0 installed.
+
+Every validator the package builds now starts from an empty `referencing` registry,
+so a `$ref` that points outside a schema is left unresolved and is never fetched
+over the network. jsonschema fetches such a reference by default and warns that it
+will stop. The package declares `referencing`, which it now imports directly. No
+schema in the repository holds a remote `$ref`.
 
 ## 0.6.0 - 2026-12-06
 
