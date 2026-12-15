@@ -34,16 +34,16 @@ a slice of your records instead.
 
 | Package | Latest on PyPI | Used here for | Status |
 |---|---|---|---|
-| `flux-spec` | 0.6.1 | validating the bundle (the engine installs it) | released; flux-sim-engine 0.16.0 installs 0.6.1, the newest it accepts |
-| `flux-sim-engine` | 0.16.0 | `fluxsim validate`, `run`, `verify` and `ship` | released; reads a profile from 0.6.0 |
-| `data-product-forge` | 0.45.0 | `fluid init --discover` and `fluid profile` | released; `fluid profile` from 0.31.0, profile format 1-4-0 from 0.40.0, 1-5-0 from 0.43.0, and 1-6-0 in 0.45.0 |
-| `flux-stats` | 0.16.0 | the statistics behind the engine and `fluid profile` | released with the engine, at its version; the `[profile]` extra installs it |
+| `flux-spec` | 0.6.1 | validating the bundle (the engine installs it) | released; flux-sim-engine 0.16.1 installs 0.6.1, the newest it accepts |
+| `flux-sim-engine` | 0.16.1 | `fluxsim validate`, `run`, `verify` and `ship` | released; reads a profile from 0.6.0 |
+| `data-product-forge` | 0.50.1 | `fluid init --discover` and `fluid profile` | released; `fluid profile` from 0.31.0; the profile of step 3 names format 1-3-0, the one `--bundle` writes in step 6 names 1-0-0, and `--tier`, from 0.47.0, writes 1-7-0 |
+| `flux-stats` | 0.16.1 | the statistics behind the engine and `fluid profile` | released with the engine, at its version; the `[profile]` extra installs it |
 
 The engine needs Python 3.11 or newer. One environment holds both tools:
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
-pip install flux-sim-engine 'data-product-forge[profile]>=0.31.0'
+pip install flux-sim-engine 'data-product-forge[profile]>=0.50.1'
 ```
 
 The `[profile]` extra brings DuckDB, which `fluid init --discover` and
@@ -51,10 +51,10 @@ The `[profile]` extra brings DuckDB, which `fluid init --discover` and
 the profile holds; the engine uses the same flux-stats. Every command below,
 the Python snippets included, runs in this environment.
 
-This environment gets the latest of each: flux-sim-engine 0.16.0,
-data-product-forge 0.45.0 and flux-stats 0.16.0. flux-sim-engine 0.16.0 needs
-flux-stats 0.16, which the `[profile]` extra of data-product-forge 0.45.0 accepts
-from 0.15 up to 1.0, so the engine and `fluid profile` use the same flux-stats. Every
+This environment gets the latest of each: flux-sim-engine 0.16.1,
+data-product-forge 0.50.1 and flux-stats 0.16.1. flux-sim-engine 0.16.1 needs
+flux-stats 0.16, which the `[profile]` extra of data-product-forge 0.50.1 accepts
+from 0.16 up to 1.0, so the engine and `fluid profile` use the same flux-stats. Every
 step of this guide runs on them.
 
 ## 2. Get a FLUID contract from your data
@@ -89,7 +89,10 @@ fluid init orders --discover "file://$PWD/data"
 ```
 
 ```text
+🔍 Discovering streams at file:///work/data…
   ✓ contract.orders.fluid.yaml  (4 cols)
+discover.emitted count=1 uri=file:///work/data
+
 ✓ Emitted 1 contract(s). Next: `fluid validate <file>`.
 ```
 
@@ -134,21 +137,25 @@ record once and writes only aggregates that passed its output checks:
 
 ```bash
 fluid profile contract.orders.fluid.yaml --expose orders \
-    --source data/orders.parquet --out orders.profile.json
+    --source data/orders.parquet --out orders.profile.json \
+    --allow-non-dp-release
 ```
 
 ```text
-Profiled exposes[orders]: 4 columns, 17 values published, 10 withheld.
-Withheld, by the check (CL_CONF_STATUS code): A (small count) 10.
+Released without differential privacy (--allow-non-dp-release): the output checks alone stand between the records and this profile.
+Profiled exposes[orders]: 4 columns, 22 values published, 6 withheld.
+Withheld, by the check (CL_CONF_STATUS code): A (small count) 6.
+Withheld histogram cells, by the check (CL_CONF_STATUS code): A (small count) 144, D (secondary suppression) 22.
 The document writes C for every withheld group and cell of a histogram or a quantile, whatever withheld it, so its code says nothing of its size.
-Fidelity statistics: mean/1 of 'amount'; quantile/2 of 'amount' at level 0.25 over 70 bins; quantile/2 of 'amount' at level 0.5 over 70 bins; quantile/2 of 'amount' at level 0.75 over 70 bins, on fractionalBits 16 (the fidelity block must declare the same).
-Withheld whole, so a run that checks them scores them censored: quantile/2 of 'created_at' at level 0.25 over 202 bins; quantile/2 of 'created_at' at level 0.5 over 202 bins; quantile/2 of 'created_at' at level 0.75 over 202 bins.
+Fidelity statistics: mean/1 of 'amount'; quantile/2 of 'amount' at level 0.25 over 70 bins; quantile/2 of 'amount' at level 0.5 over 70 bins; quantile/2 of 'amount' at level 0.75 over 70 bins; marginalHistogram/1 of 'created_at' over bins 1782864000000, 1785542400000, 1788220800000, 1790812800000, on fractionalBits 16 (the fidelity block must declare the same).
+Rounded extremes: created_at min to month, max to month.
+exposes[orders]: Calendar: 1 of 3 histograms published.
 Wrote /work/orders.profile.json (readable by you alone; read it before you share it).
 Pin it in the FLUX Simulation:
-  profile: {digest: sha256:0370f0ad5869dade208f2e97c11dd1988ba75a78f7ec1e6952b2bb4e480d2158}
+  profile: {digest: sha256:56d9852f0ea411dcd5220a8935e7b92a93236f6cce4b68e96c6fce067da3870d}
 ```
 
-On data-product-forge 0.39.0 the sample data gives this digest. Other data, or
+On data-product-forge 0.50.1 the sample data gives this digest. Other data, or
 another release, writes another, because the profile names the build that wrote
 it. For the sample data, the profile holds these values:
 
@@ -158,13 +165,17 @@ it. For the sample data, the profile holds these values:
 | `order_id` | `count` 600, `distinctCount` 600 | `nullCount` |
 | `country` | `count` 600, `distinctCount` 5 | `nullCount` |
 | `amount` | `count` 600, `distinctCount` 10, `min` 10, `max` 100, quartiles 20, 35 and 50, `sum` 27750, and the statistics `mean/1` and `quantile/2` at the quartiles | `nullCount` |
-| `created_at` | `count` 600, `distinctCount` 310 | `nullCount`, `min`, `max`, quartiles, and its `quantile/2` statistics |
+| `created_at` | `count` 600, `distinctCount` 310, `min` 2026-07-01T00:00:00.000Z and `max` 2026-09-30T23:59:59.999Z (both rounded to the month), and the statistic `marginalHistogram/1` over three months, with bin counts 215, 210 and 175 | `nullCount` and quartiles |
+| the table's `calendar` | the day of the week of `created_at`: one of its three histograms | the month, and all but two cells of the hour of the week |
 
 Some of that is the output checks at work. Every published count is rounded to
 a multiple of 5, so the 4 countries read as 5 and the 12 distinct amounts as
 10. A null count of zero is withheld, because a zero counts as disclosive. A
 `min`, `max` or quantile is published only when at least 10 records hold that
-exact value, and no instant in `created_at` is held by 10 orders.
+exact value, and no instant in `created_at` is held by 10 orders, so its
+quartiles are withheld. Its `min` and `max` are published rounded to the month,
+the first instant of July and the last of September, because each month holds
+at least 10 orders.
 
 `mean/1` is what a FLUX `mean` property is compared with: the column's count,
 rounded to 5 like every count, and its sum on a grid of 2^-16 steps. The grid
@@ -175,14 +186,17 @@ only when the column's count and sum are published. For the same columns it
 writes `quantile/2` at the quartiles, which a FLUX `quantile` property is
 compared with: it publishes the bin that holds the quantile, not the value
 ([ADR 0012](../engine/adr/0012-a-quantile-is-published-as-the-bin-that-holds-it.md)),
-and withholds it, as here for `created_at`, when the checks do.
+and withholds it when the checks do.
 
 ::: warning Aggregates only, and no privacy guarantee
 The profile holds aggregates and nothing else: no record, no sample of records,
 no per-record value. The checks are ACRO's defaults: for example, a count below
 10 or a zero is withheld, counts are rounded to 5, and a sum that one or two
 records dominate is withheld. They are output-checking conventions, not a
-privacy or anonymity guarantee. Read the document before you share it.
+privacy or anonymity guarantee. That is why step 3 passes `--allow-non-dp-release`:
+this profile is output-checked and holds no differential privacy guarantee, and
+a release of real records uses `--privacy-unit` or `--request` instead. Read the
+document before you share it.
 :::
 
 The [`fluid profile` page](https://agenticstiger.github.io/forge_docs/cli/profile.html)
@@ -209,7 +223,7 @@ profile withheld a number, you choose one and say so.
 | `amount`: quartiles 20, 35 and 50 | bin edges at 10, 20, 35 and 50, with a quarter of the orders in each of those three bins |
 | `amount`: `sum` 27750 over `count` 600 | the top quarter in a bin from 95 to 100, and none from 50 to 95 (see below) |
 | `country`: about 5 distinct values, no shares | your choice: the four countries you know, at equal weights |
-| `created_at`: `min` and `max` withheld | your choice: the quarter the data covers, which is also the run's `timeBounds` |
+| `created_at`: `min` and `max` rounded to the month | your choice: the quarter the data covers, which is also the run's `timeBounds` |
 
 The quartiles alone would spread the top quarter evenly from 50 to 100, which
 averages 75 and puts the overall mean near 40. The `sum` says the mean is
@@ -300,7 +314,7 @@ extensions:
               maxCardinality: 8
               null: fail
             created_at:
-              range: { min: "2026-07-01T00:00:00Z", max: "2026-09-30T23:59:59Z" }
+              range: { min: "2026-07-01T00:00:00Z", max: "2026-09-30T23:59:59.999Z" }
               null: fail
           properties:
             - { property: mean, column: amount, tolerance: { type: relative, value: "0.10" } }
@@ -310,7 +324,7 @@ spec:
   worldRef: orders-world
   fidelity: deterministic
   seed: 42
-  timeBounds: { start: "2026-07-01T00:00:00Z", end: "2026-09-30T23:59:59Z" }
+  timeBounds: { start: "2026-07-01T00:00:00Z", end: "2026-09-30T23:59:59.999Z" }
   personaRefs: [persona-buyer]
   emits:
     - productRef: bronze.orders.orders
@@ -325,6 +339,11 @@ A few of those keys need a word:
 - A fidelity block needs at least one property. The `mean` property says the
   run's mean `amount` must be within 10% of the data's.
 - Numbers are strings, exact decimals, and the weights of `levels` add up to 1.
+- The range of `created_at` ends at the profile's rounded `max`, to the
+  millisecond, and so does `timeBounds`, which keeps `validate` from warning
+  that the range leaves them. A range that ends earlier is refused at `verify`
+  with [FLX-5005](../engine/reference/errors/FLX-5005.md) once a property over
+  `created_at` is declared, as in the last subsection.
 
 ```bash
 fluxsim validate bundle
@@ -404,7 +423,7 @@ Copy the line `fluid profile` printed into the Simulation's
 ```yaml
 extensions:
   com.agentics.flux/1:
-    profile: {digest: sha256:0370f0ad5869dade208f2e97c11dd1988ba75a78f7ec1e6952b2bb4e480d2158}
+    profile: {digest: sha256:56d9852f0ea411dcd5220a8935e7b92a93236f6cce4b68e96c6fce067da3870d}
     emits:
       orders:
         rows: 600
@@ -428,10 +447,10 @@ fluxsim run bundle --profile orders.profile.json
 ```
 
 ```text
-plan written to .flux/runs/1f638f6d3e0b1251/plan.json (runId=1f638f6d3e0b1251, planDigest=sha256:...)
-applied to .flux/runs/1f638f6d3e0b1251 (runDigest=sha256:...)
+plan written to .flux/runs/13b91194d448bd68/plan.json (runId=13b91194d448bd68, planDigest=sha256:...)
+applied to .flux/runs/13b91194d448bd68 (runDigest=sha256:...)
 emitted orders: 600 rows (generator)
-run 1f638f6d3e0b1251 complete
+run 13b91194d448bd68 complete
 ```
 
 The run writes under `.flux/runs/` in the current folder. Each row is a JSON
@@ -439,9 +458,9 @@ array in the contract's column order:
 
 ```console
 $ head -n 3 .flux/runs/*/emits/orders.ndjson
-["18404d71bb24bf88891370ac719cfbe7","GB","18.75","2026-07-28T19:27:44.402Z"]
-["81d5b20f3249ed05df13997f6629b141","FR","40.63","2026-07-27T11:44:52.264Z"]
-["752de568a871e672b29fb81f780c9c4a","IE","46.33","2026-07-14T10:46:46.408Z"]
+["4cbe57086f3f513ca0a8a14008752a0a","GB","10.51","2026-09-27T20:21:59.085Z"]
+["73f3b369cf658f7111ec35fa47541d7f","FR","23.45","2026-09-09T11:13:29.100Z"]
+["20b6b7f73a99a55a970277c57fb92ba6","IE","27.23","2026-09-25T10:41:47.830Z"]
 ```
 
 The same bundle gives the same bytes on any machine. Your run id, rows and
@@ -461,10 +480,11 @@ reproducible: not checked | validity: not asserted
   rows: ok
   ...
   fidelity orders: passed -- 1 of 1 declared property within the margin against the pinned profile
-  scorecard: overall 0.9843 against profile sha256:0370f0ad... (covers 1 of 4 columns, 0 of 0 relationships)
-    dimensions: marginals 0.9843; not measured: structure, joint, crossTable, temporal, invariants, queries, defects
-    table orders: 0.9843 (1 of 1 property scored); covers 1 of 4 columns, 0 of 0 relationships
-    shape: no flags in 4 profiled columns (3 tests at 1/1000 per run)
+  calendar:created_at (orders): outside, not gated: no rates entry shapes this column -- month withheld by the profile; dayOfWeek distance 0.05 (tolerance 0.1); hourOfWeek distance 0.1666 (tolerance 0.1) (outside)
+  scorecard: overall 0.9417 against profile sha256:56d9852f... (covers 1 of 4 columns, 0 of 0 relationships)
+    dimensions: marginals 0.9917, temporal 0.8916; not measured: structure, joint, crossTable, invariants, queries, defects
+    table orders: 0.9250 (3 of 4 properties scored, 1 censored); covers 1 of 4 columns, 0 of 0 relationships
+    shape: no flags in 4 profiled columns (9 tests at 1/1000 per run)
 ```
 
 Three things happened:
@@ -496,7 +516,8 @@ The pack holds the rows and the evidence for them, the scorecard included;
 ### When the profile cannot answer a property
 
 `fluid profile` writes one ungrouped `mean/1` for each number column it
-profiles, and `quantile/2` at the quartiles, and nothing else the fidelity check
+profiles, `quantile/2` at the quartiles, and for `created_at` here a
+`marginalHistogram/1` over months, and nothing else the fidelity check
 compares. A property that needs another statistic, such as a `support` property over `country` or a `mean` over
 `created_at`, is refused against that profile with
 [FLX-5037](../engine/reference/errors/FLX-5037.md), which names the statistic the
@@ -522,13 +543,22 @@ Then profile again with the bundle:
 
 ```bash
 fluid profile contract.orders.fluid.yaml --expose orders \
-    --source data/orders.parquet --bundle bundle --out orders.profile.json
+    --source data/orders.parquet --bundle bundle --out orders.profile.json \
+    --allow-non-dp-release
 ```
 
 It writes `support/1` of `country` and `mean/1` of `amount` and `created_at`.
-Pin the digest it prints in place of the old one, as in step 5, and `verify`
-reports `fidelity orders: passed -- 3 of 3 declared properties within the
-margin against the pinned profile`.
+Pin the digest it prints in place of the old one, as in step 5. The bundle has
+changed since the run of step 6, so `verify` refuses that run with
+[FLX-2101](../engine/reference/errors/FLX-2101.md): run again first.
+
+```bash
+fluxsim run bundle --profile orders.profile.json
+fluxsim verify bundle --run-id "$(ls -t .flux/runs | head -1)" --profile orders.profile.json
+```
+
+`verify` reports `fidelity orders: passed -- 3 of 3 declared properties within
+the margin against the pinned profile`.
 
 A `mean` whose sum the output checks withheld, for example because one or two
 records dominate it, cannot be scored against any profile, `--bundle` or not.
