@@ -34,16 +34,16 @@ a slice of your records instead.
 
 | Package | Latest on PyPI | Used here for | Status |
 |---|---|---|---|
-| `flux-spec` | 0.6.1 | validating the bundle (the engine installs it) | released; flux-sim-engine 0.16.1 installs 0.6.1, the newest it accepts |
-| `flux-sim-engine` | 0.16.1 | `fluxsim validate`, `run`, `verify` and `ship` | released; reads a profile from 0.6.0 |
-| `data-product-forge` | 0.50.1 | `fluid init --discover` and `fluid profile` | released; `fluid profile` from 0.31.0; the profile of step 3 names format 1-3-0, the one `--bundle` writes in step 6 names 1-0-0, and `--tier`, from 0.47.0, writes 1-7-0 |
-| `flux-stats` | 0.16.1 | the statistics behind the engine and `fluid profile` | released with the engine, at its version; the `[profile]` extra installs it |
+| `flux-spec` | 0.6.1 | validating the bundle (the engine installs it) | released; flux-sim-engine 0.17.0 installs 0.6.1, the newest it accepts |
+| `flux-sim-engine` | 0.17.0 | `fluxsim validate`, `run`, `verify` and `ship` | released; reads a profile from 0.6.0 |
+| `data-product-forge` | 0.50.3 | `fluid init --discover` and `fluid profile` | released; `fluid profile` from 0.31.0; the profile of step 3 names format 1-3-0, the one `--bundle` writes in step 6 names 1-0-0, and `--tier`, from 0.47.0, writes 1-7-0 |
+| `flux-stats` | 0.17.0 | the statistics behind the engine and `fluid profile` | released with the engine, at its version; the `[profile]` extra installs it |
 
 The engine needs Python 3.11 or newer. One environment holds both tools:
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
-pip install flux-sim-engine 'data-product-forge[profile]>=0.50.1'
+pip install flux-sim-engine 'data-product-forge[profile]>=0.50.3'
 ```
 
 The `[profile]` extra brings DuckDB, which `fluid init --discover` and
@@ -51,9 +51,9 @@ The `[profile]` extra brings DuckDB, which `fluid init --discover` and
 the profile holds; the engine uses the same flux-stats. Every command below,
 the Python snippets included, runs in this environment.
 
-This environment gets the latest of each: flux-sim-engine 0.16.1,
-data-product-forge 0.50.1 and flux-stats 0.16.1. flux-sim-engine 0.16.1 needs
-flux-stats 0.16, which the `[profile]` extra of data-product-forge 0.50.1 accepts
+This environment gets the latest of each: flux-sim-engine 0.17.0,
+data-product-forge 0.50.3 and flux-stats 0.17.0. flux-sim-engine 0.17.0 needs
+flux-stats 0.17, which the `[profile]` extra of data-product-forge 0.50.3 accepts
 from 0.16 up to 1.0, so the engine and `fluid profile` use the same flux-stats. Every
 step of this guide runs on them.
 
@@ -152,10 +152,10 @@ Rounded extremes: created_at min to month, max to month.
 exposes[orders]: Calendar: 1 of 3 histograms published.
 Wrote /work/orders.profile.json (readable by you alone; read it before you share it).
 Pin it in the FLUX Simulation:
-  profile: {digest: sha256:56d9852f0ea411dcd5220a8935e7b92a93236f6cce4b68e96c6fce067da3870d}
+  profile: {digest: sha256:3b63463bcbd8c7915e8592914c4dc08e8f7423c69d11e918568bb3bb19449d4b}
 ```
 
-On data-product-forge 0.50.1 the sample data gives this digest. Other data, or
+On data-product-forge 0.50.3 the sample data gives this digest. Other data, or
 another release, writes another, because the profile names the build that wrote
 it. For the sample data, the profile holds these values:
 
@@ -423,7 +423,7 @@ Copy the line `fluid profile` printed into the Simulation's
 ```yaml
 extensions:
   com.agentics.flux/1:
-    profile: {digest: sha256:56d9852f0ea411dcd5220a8935e7b92a93236f6cce4b68e96c6fce067da3870d}
+    profile: {digest: sha256:3b63463bcbd8c7915e8592914c4dc08e8f7423c69d11e918568bb3bb19449d4b}
     emits:
       orders:
         rows: 600
@@ -447,10 +447,10 @@ fluxsim run bundle --profile orders.profile.json
 ```
 
 ```text
-plan written to .flux/runs/13b91194d448bd68/plan.json (runId=13b91194d448bd68, planDigest=sha256:...)
-applied to .flux/runs/13b91194d448bd68 (runDigest=sha256:...)
+plan written to .flux/runs/7a874369d6b009d3/plan.json (runId=7a874369d6b009d3, planDigest=sha256:...)
+applied to .flux/runs/7a874369d6b009d3 (runDigest=sha256:...)
 emitted orders: 600 rows (generator)
-run 13b91194d448bd68 complete
+run 7a874369d6b009d3 complete
 ```
 
 The run writes under `.flux/runs/` in the current folder. Each row is a JSON
@@ -458,9 +458,9 @@ array in the contract's column order:
 
 ```console
 $ head -n 3 .flux/runs/*/emits/orders.ndjson
-["4cbe57086f3f513ca0a8a14008752a0a","GB","10.51","2026-09-27T20:21:59.085Z"]
-["73f3b369cf658f7111ec35fa47541d7f","FR","23.45","2026-09-09T11:13:29.100Z"]
-["20b6b7f73a99a55a970277c57fb92ba6","IE","27.23","2026-09-25T10:41:47.830Z"]
+["ed27dc59656d66e5d3f09af088c93134","GB","97.85","2026-07-28T00:29:39.798Z"]
+["3880708c1dda3e9b00bcc491caee3743","GB","38.76","2026-09-15T23:36:07.465Z"]
+["1855a9e379abb209d7ec3e8d0a44a6ff","IE","14.57","2026-09-18T17:45:22.439Z"]
 ```
 
 The same bundle gives the same bytes on any machine. Your run id, rows and
@@ -480,10 +480,10 @@ reproducible: not checked | validity: not asserted
   rows: ok
   ...
   fidelity orders: passed -- 1 of 1 declared property within the margin against the pinned profile
-  calendar:created_at (orders): outside, not gated: no rates entry shapes this column -- month withheld by the profile; dayOfWeek distance 0.05 (tolerance 0.1); hourOfWeek distance 0.1666 (tolerance 0.1) (outside)
-  scorecard: overall 0.9417 against profile sha256:56d9852f... (covers 1 of 4 columns, 0 of 0 relationships)
-    dimensions: marginals 0.9917, temporal 0.8916; not measured: structure, joint, crossTable, invariants, queries, defects
-    table orders: 0.9250 (3 of 4 properties scored, 1 censored); covers 1 of 4 columns, 0 of 0 relationships
+  calendar:created_at (orders): passed -- month withheld by the profile; dayOfWeek distance 0.0783 (tolerance 0.1); hourOfWeek distance 0.0555 (tolerance 0.1)
+  scorecard: overall 0.9634 against profile sha256:3b63463b... (covers 1 of 4 columns, 0 of 0 relationships)
+    dimensions: marginals 0.9939, temporal 0.9330; not measured: structure, joint, crossTable, invariants, queries, defects
+    table orders: 0.9533 (3 of 4 properties scored, 1 censored); covers 1 of 4 columns, 0 of 0 relationships
     shape: no flags in 4 profiled columns (9 tests at 1/1000 per run)
 ```
 
