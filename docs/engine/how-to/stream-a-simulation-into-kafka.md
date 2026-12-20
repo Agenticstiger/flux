@@ -91,7 +91,7 @@ fluxsim run . --profile ../devices.profile.json --sink kafka:localhost:9092 --si
   --sink-opt topic-prefix=synthetic. --sink-opt topic.device_change=changes
 ```
 
-A missing topic is created with the broker's default partitions and replication, or with `partitions` and `replication-factor` when you give them, and it keeps every record (`retention.ms=-1` and `retention.bytes=-1`; see [Keep the history](#keep-the-history-topic-retention)). A snapshot's topic is created with `cleanup.policy=compact`. A topic that exists is checked first (`FLX-3514`): its `message.timestamp.type` must be `CreateTime`, since `LogAppendTime` would replace event time with the time of the write, a snapshot's topic must be compacted, and its retention must not delete the stream.
+A missing topic is created with the broker's default partitions and replication, or with `partitions` and `replication-factor` when you give them (on a cluster of three brokers or more, three replicas; see [Durability](#durability-on-three-brokers-or-more)), and it keeps every record (`retention.ms=-1` and `retention.bytes=-1`; see [Keep the history](#keep-the-history-topic-retention)). A snapshot's topic is created with `cleanup.policy=compact`. A topic that exists is checked first (`FLX-3514`): its `message.timestamp.type` must be `CreateTime`, since `LogAppendTime` would replace event time with the time of the write, a snapshot's topic must be compacted, its retention must not delete the stream, and on a cluster of three brokers or more it must keep three replicas.
 
 Every record is keyed by its entity, so one entity's records keep their order in one partition. The key of a history's emit and of each of its projections is the history's natural entity; the key of any other expose is its primary entity. `key.EXPOSE=COLUMN[,COLUMN...]` names the columns instead, and an expose with neither is refused with `FLX-3513` naming the option.
 
@@ -149,6 +149,26 @@ kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type topics 
   --add-config retention.ms=-1,retention.bytes=-1
 ```
 
+## Durability on three brokers or more
+
+A committed record is as safe as the replicas that hold it. The producer waits for every replica in sync (`acks=all`, which its idempotence turns on), and the topic's `min.insync.replicas` says how many that must be at least. With one replica, or one in sync, a commit survives only as long as that one broker's disk.
+
+On a cluster whose metadata names three brokers or more, the sink holds every topic to Kafka's usual production floor, before anything is sent:
+
+- **A topic it creates** keeps three replicas of each partition and needs two in sync (`replication-factor=3`, `min.insync.replicas=2`). A larger `replication-factor` is kept; a smaller one is refused with `FLX-3504` before the topic is created.
+- **A topic that keeps fewer than three replicas** of a partition, or whose `min.insync.replicas` is below two, is refused with `FLX-3514`. The message names the topic and the value.
+
+A cluster of one or two brokers cannot hold three replicas, so there the sink creates topics as before, with the brokers' default replication or `replication-factor`, and checks neither value. A topic that reports neither value (some stand-ins for Kafka do not) is not refused; the sink logs a warning to the `flux_engine.sinks.kafka` logger instead.
+
+The sink counts the brokers that answer its metadata request. While one broker of three is down it reads two, so a topic it creates then takes the brokers' defaults, and the next run with all three up refuses that topic with `FLX-3514` if it holds fewer than three replicas. A topic it creates always gets `min.insync.replicas=2`, whatever the cluster's default is: pass a larger `replication-factor` to keep more replicas, and raise `min.insync.replicas` on the topic afterwards.
+
+```text
+kafka-configs.sh --bootstrap-server broker-1.example.org:9093 --alter --entity-type topics \
+  --entity-name sim.device_change --add-config min.insync.replicas=2
+```
+
+A topic with too few replicas needs its partitions reassigned (`kafka-reassign-partitions.sh`), or another topic with `topic.EXPOSE`.
+
 ## Change events as Debezium records
 
 A history's change events are written in Debezium's envelope, so a consumer that reads a connector's topic reads these.
@@ -176,7 +196,9 @@ fluxsim run . --profile ../devices.profile.json --sink kafka:localhost:9092 --si
 
 ## Exactly once, and resuming
 
-The producer is idempotent and transactional, with a `transactional.id` that is stable for the run, the stream and the topic. A retried delivery therefore fences an earlier one and aborts what it left open. An unpaced stream is one transaction for the whole horizon, committed only when every row has arrived and every record has been acknowledged, and aborted otherwise. A transaction may stay open for `transaction-timeout` seconds (900 by default, the most Kafka's own brokers allow unless they are set higher, and at least 1, the producer's minimum), so a stream that takes longer than 90% of that is aborted and refused with `FLX-3514`, nothing committed. Raise `transaction-timeout` together with the brokers' `transaction.max.timeout.ms`, or pass `commit-every=SECONDS`, which makes an unpaced stream commit every that many seconds as it goes, each commit recording its progress as below. `commit-every` may not be more than a third of `transaction-timeout`.
+The producer is idempotent and transactional, with a `transactional.id` that is stable for the run, the stream and the topic. A retried delivery therefore fences an earlier one and aborts what it left open. An unpaced stream commits a transaction every `commit-every` seconds as it goes (20 by default: a third of `transaction-timeout`, and at most 30), each commit recording its progress as below, and once more when every row has arrived and every record has been acknowledged. A stream that takes less than that is one transaction, as it always was. A transaction may stay open for `transaction-timeout` seconds (60 by default, and at least 1, the producer's minimum). That bounds how long a producer that is killed can hold back a read-committed consumer, which waits for its transaction to be settled: the brokers abort it at their next sweep after the timeout. The producer also gives up on a record the brokers have not acknowledged within about that time, so a stall of the brokers longer than the timeout ends the stream (a delivery run again resumes it) where 15 minutes were allowed before. `commit-every` may not be more than a third of `transaction-timeout`, so a commit has the rest of the timeout to finish in. To keep an unpaced stream in one transaction, which a reader then sees whole or not at all, pass `commit-every=never`: a stream that takes longer than 90% of `transaction-timeout` is then aborted and refused with `FLX-3514`, nothing committed, so raise `transaction-timeout` together with the brokers' `transaction.max.timeout.ms` for it. A stream sent in parts that stops part-way, on an error or a refusal, leaves the parts it committed in the topic: a read-committed consumer sees them, no record in the topic says the stream is unfinished (its committed progress and the run's `sink-receipts.json`, both below, say how far it got), and a delivery run again, once what stopped it is put right, resumes after the last committed part while the brokers still hold the stream's progress.
+
+The client sorts the errors of a transaction into three classes, and the sink acts on the class. A *retriable* error is answered by making the call again, up to three times in all. An error that *requires abort* aborts the transaction at once: none of its records is visible, and a new delivery resumes after the last commit. A *fatal* error, and any other error of the transaction's calls, as librdkafka advises, ends the producer, which is not asked to abort (it cannot): the brokers settle the transaction, and a new delivery reads the stream's committed progress and sends only what is missing. The `FLX-3505` message says which class it was. A stream that ends this way is delivered by running the same delivery again.
 
 Each transaction also commits the stream's progress: an offset, under a consumer group named like the `transactional.id`, on partition 0 of the topic, whose value and metadata count the records sent, the order they went in and whether the stream is complete. It commits with the records or not at all. A delivery that starts reads it. A complete stream is not sent again, and a partial one resumes after its last committed record, so running the same command again after a failure sends what is missing and nothing twice.
 
@@ -195,20 +217,20 @@ fluxsim run . --profile ../devices.profile.json --sink kafka:localhost:9092 --si
   --sink-opt pace=x3600 --sink-opt commit-every=2
 ```
 
-A paced stream commits a transaction at least every `commit-every` seconds (1 by default) and before any wait longer than that, so a read-committed consumer sees records as they are sent, and each transaction carries the progress above. A delivery resumes only in the order it began: a paced delivery and an unpaced one of the same stream do not mix (`FLX-3504`). Keys, values, timestamps and headers are the same at every pace and every `--jobs`. Pacing chooses when a record is sent and never what it holds. A paced stream is held in memory until its last row arrives (one whose keys and values pass 1 GiB is refused with `FLX-3504`, before anything is sent: use `pace=max`), and streams are delivered one after another, so pacing orders the records within a stream and not across streams.
+A paced stream commits a transaction at least every `commit-every` seconds (1 by default; `never` is for an unpaced stream only) and before any wait longer than that, so a read-committed consumer sees records as they are sent, and each transaction carries the progress above. A delivery resumes only in the order it began: a paced delivery and an unpaced one of the same stream do not mix (`FLX-3504`). Keys, values, timestamps and headers are the same at every pace and every `--jobs`. Pacing chooses when a record is sent and never what it holds. A paced stream is held in memory until its last row arrives (one whose keys and values pass 1 GiB is refused with `FLX-3504`, before anything is sent: use `pace=max`), and streams are delivered one after another, so pacing orders the records within a stream and not across streams.
 
 ## Performance
 
-The figures below were measured with one delivery process on a 16-core laptop that was running other work, against a local single-node Kafka 4.4 and a Karapace registry in Docker, at `pace=max`, on a bundle whose change events number about 200,000 (about 209,000 records, since each delete adds a tombstone). One Python process builds, serializes and queues every record, so the figures are that process's.
+The figures below were measured with one delivery process on a 16-core laptop, against a local single-node Kafka 4.4 and a Karapace registry in Docker, at `pace=max`, on a bundle whose change events number about 200,000 (about 224,000 records, since each delete adds a tombstone). The machine was otherwise quiet: its load average was between 4 and 9. One Python process builds, serializes and queues every record, so the figures are that process's.
 
-| Stream | Records per second | Values, megabytes per second | Every stream of the bundle (2.09 million records) |
+| Stream | Records per second | Values, megabytes per second | Every stream of the bundle (2.13 million records) |
 |---|---|---|---|
-| Change events, plain JSON | about 41,000 | about 11 | about 28,000 records per second, 75 s |
-| Change events, Avro through the registry | about 23,000 | about 2 | about 28,000 records per second, 75 s |
+| Change events, plain JSON | about 200,000 to 215,000 | about 54 to 57 | about 150,000 to 170,000 records per second, 12 to 14 s |
+| Change events, Avro through the registry | about 51,000 to 56,000 | about 5 | about 80,000 records per second, 26 s |
 
-Planning, generating and applying that bundle took about 30 s, so a run into Kafka took about 105 s from the plan to the last commit, for either value format. Each figure for the events stream is the best of three deliveries on fresh topics. They move by a quarter or more with what else the machine is doing, so read them as an order of magnitude and measure your own from a checkout of the repository with `python -m tests.bench.kafka_real_broker`, which starts its own broker and registry in Docker and removes them.
+Each figure for the events stream is the best of three deliveries on fresh topics, and the two figures in a cell are two such runs of the same build, with a run of the previous build between them (about 187,000 records per second for plain JSON and about 52,000 for Avro). Planning, generating and applying that bundle took about 12 s, so a run into Kafka took about 24 to 26 s from the plan to the last commit as plain JSON and about 38 s as Avro. The figures move with what else the machine is doing, by a quarter or more on a busy laptop, so read them as an order of magnitude and measure your own from a checkout of the repository with `python -m tests.bench.kafka_real_broker --runs 3`, which starts its own broker and registry in Docker and removes them. Run it alone: it reads the records back with a `read_committed` consumer and checks the count against the sink's receipt, so a run that lost or repeated a record fails.
 
-For each record the process finds its key and event time, builds its value (the envelope for a change event) and writes its bytes. `make bench` times that work alone, over a broker that keeps nothing: on the same machine, change events took about 105,000 records per second of processor time as plain JSON and about 39,000 as Avro. Plain JSON is the cheapest. Avro and JSON Schema first convert each value to its field's exact type (a decimal text to a decimal that fits its precision and scale, a date to its day number), and Avro then encodes it. Registering the schema and building the converters happen once, when a stream opens, and no record asks the registry for anything. A paced stream is limited by its clock, not by these figures.
+For each record the process finds its key and event time, builds its value (the envelope for a change event) and writes its bytes. For the plain JSON events the process spent about 1.0 s of processor time on 224,200 records. A bare `confluent-kafka` producer with the sink's producer settings, asking for every delivery report, sent the same records, transactionally, at about 680,000 records per second, and Kafka's own producer test sent the same values at about 670,000. One Python process therefore tops out well below the client's ceiling, and the sink reaches about a third of it. Plain JSON is the cheapest value format. Avro and JSON Schema first convert each value to its field's exact type (a decimal text to a decimal that fits its precision and scale, a date to its day number), and Avro then encodes it, which is most of its extra 3 s of processor time. Registering the schema and building the converters happen once, when a stream opens, and no record asks the registry for anything. A paced stream is limited by its clock, not by these figures.
 
 Two options matter. `pace` is the one that changes the figures most: `max` sends as fast as the process can build records, and `realtime` or `xN` waits for each record's time. `compression` sets the codec of the producer's batches (`none`, `gzip`, `snappy`, `lz4` or `zstd`; `lz4` by default). On a broker on the same machine the codecs were within the noise of one another; the codec is chosen for the network and the brokers' disks, where fewer bytes are worth the cheap compression. An unpaced stream also batches for 20 ms before it sends, so the brokers get few, large requests; a paced stream keeps librdkafka's 5 ms so no record waits long past its time.
 
@@ -237,10 +259,10 @@ A credential is sent only over TLS (`SASL_SSL`, an `https` registry), except a S
 | `key.EXPOSE`, `key-format` | the key columns, and `string` or `json` |
 | `timestamp.EXPOSE` | the timestamp column |
 | `value-format` | `json` for a derived JSON Schema instead of Avro |
-| `pace`, `commit-every` | `max`, `realtime` or `xN` (N at least 0.001); and the seconds between transactions (at least 0.1; 1 by default for a paced stream; an unpaced stream is one transaction unless `commit-every` is given) |
-| `transaction-timeout` | the seconds a transaction may stay open, 900 by default; at least 1 (the producer's 1000 ms), at most the brokers' `transaction.max.timeout.ms`, and at most 2147483 |
+| `pace`, `commit-every` | `max`, `realtime` or `xN` (N at least 0.001); and the seconds between transactions (at least 0.1; 1 by default for a paced stream, and for an unpaced one a third of `transaction-timeout`, at most 30 (20 at the default); `never` keeps an unpaced stream in one transaction) |
+| `transaction-timeout` | the seconds a transaction may stay open, 60 by default; at least 1 (the producer's 1000 ms), at most the brokers' `transaction.max.timeout.ms`, and at most 2147483 |
 | `compression` | `none`, `gzip`, `snappy`, `lz4` (the default) or `zstd`: the codec of the producer's batches |
-| `partitions`, `replication-factor` | for a topic the sink creates; at most 2147483647 and 32767 |
+| `partitions`, `replication-factor` | for a topic the sink creates; at most 2147483647 and 32767; on a cluster of three brokers or more, `replication-factor` is 3 unless given, and at least 3 |
 | `retention` | how long a topic the sink creates keeps a record: `forever` (the default, `retention.ms=-1`) or a number of seconds, at least 7200 |
 | `timeout` | the time limit for a broker or registry call, in seconds; at most 3600 |
 | `security-protocol`, `sasl-mechanism`, `sasl-username-env`, `sasl-password-env`, `ssl-ca-location` | the connection |
@@ -254,3 +276,8 @@ Every record carries headers that label it synthetic and name its stream: `flux.
 The run's `sink-receipts.json` holds one receipt for each stream. It names the topic and its partition count, the shape (`debezium` or `row`), the value format and subject, the key format, the pace, the compression, the transactions, the records sent and the records skipped as already delivered, the audience, and the grade. The grade is the run's, or, when `--profile` was given, the weaker of the run's and the one worked out from the profile, which is also recorded as `profileGrade`. `gradeSource` says which the grade was held to: `profile`, or `plan` when the grade is the run's own record alone. A stream that stopped after committing part of itself has an entry under `progress` instead, a receipt of the stream so far that counts the records `committed`. The file holds no credential.
 
 The streams are also in the run directory as NDJSON, as for every sink, and those files are what the `outputDigest` covers. The shapes the sink reads are in [ADR 0027](../adr/0027-a-history-projects-snapshots-events-and-periods.md), and the grades it gates on are in [ADR 0020](../adr/0020-privacy-grades.md).
+
+## Read next
+
+- [Runs offline: your data and your model stay yours](../explanation/offline.md): every place the network can be touched, and how to keep it off.
+- [Load a simulation into a database](./load-a-simulation-into-a-database.md): write rows to files, a database or an object store.

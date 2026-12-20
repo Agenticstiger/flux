@@ -1,5 +1,7 @@
 # Profile document: normative specification (format 1-8-0)
 
+> **In short.** A profile is a JSON document of aggregate statistics about the data a bundle imitates, computed by a profiler where the data lives. The engine reads a profile and never a record. This page fixes format 1-8-0: what a profile may hold, and how a Simulation pins one by its digest.
+
 A profile is a JSON document of aggregate statistics about the data a bundle
 imitates. A profiler computes it where the data lives and lets out only
 aggregates (ADR 0003, as amended on 2026-11-16). The engine reads a profile,
@@ -1440,8 +1442,7 @@ A profile of a tier that is not `full` holds no relationship `rules` or `express
 | Key | Holds | What it limits, and what the reader checks |
 |---|---|---|
 | `maxBins` | An integer from 1 to 1000. | A `marginalHistogram/1` and a `quantile/2` of a sensitive column, and a `groupByBins` over one, hold at most that many bins, so at most one edge more. The reader checks the edges. |
-| `maxLevels` | An integer from 1 to 1000. | A `levelHistogram/1` of a sensitive column lists at most that many levels and one more, named `other`, which stands for the rest, so a list of more than `maxLevels` holds `other`. A declared level named `other` is refused in a coarse profile, a
-writer's duty. `other` sorts among the levels by code point like any level. A `support/1` of one lists members under the same rule in each group. The reader checks the lists, and that their levels are distinct and sorted. |
+| `maxLevels` | An integer from 1 to 1000. | A `levelHistogram/1` of a sensitive column lists at most that many levels and one more, named `other`, which stands for the rest, so a list of more than `maxLevels` holds `other`. A declared level named `other` is refused in a coarse profile, a writer's duty. `other` sorts among the levels by code point like any level. A `support/1` of one lists members under the same rule in each group. The reader checks the lists, and that their levels are distinct and sorted. |
 | `shareStep` | A decimal string above 0 and at most 1. | Each published count of a sensitive column's histogram is a multiple of `max(roundingBase, ceil(shareStep * k))`, `k` the group's published count, so that no share is finer than the step. Counts keep the threshold and the base of their disclosure rule (§2). The reader does not check this, and a writer keeps it. |
 
 The reader checks the limits for the places listed above. The groups of a `groupBy` or a `groupByLink` over a sensitive
@@ -1667,6 +1668,17 @@ exactly, before it compares anything:
   and the check converts the profile's edges and keys before it matches them;
 - a profile that reads the column as a `number` holds days, and is read as such.
 
+**A `daysBetween` property.** The profile answers it when its table for the block's `exposeId` has a `datePairs`
+entry whose `start` and `end` are the property's `columns`, in that order, and that entry holds a
+`marginalHistogram/1` with the same bin edges, which are already whole days (no conversion applies), and the same
+`groupBy` (or none), a support column of the table. The profile's `fractionalBits` need not equal the block's.
+`groupByBins`, a link `groupBy` and a number `groupBy` are refused (`FLX-5030`). The reference group is read from that
+statistic, group by group, as for any histogram, over the cells the profile publishes. A profile without the entry,
+or whose entry lacks that histogram, refuses the property with `FLX-5037` and says which part is missing. The
+profile's `order` (the share of rows whose `end` is after, before or the same as their `start`) is not read by this
+property. **The profile format does not change:** `datePairs` is format `1-3-0`, and every profile of formats `1-3-0`
+to `1-8-0` that holds the entry answers the property.
+
 The fail-closed conditions of SEAM-FIDELITY-SPEC §5 hold on the profile's
 side as they do on a committed state's:
 
@@ -1801,6 +1813,7 @@ that rule as follows. Format `1-0-0` implements none of them.
   results arrive as other registered definitions in a query's `statistics`, such as `quantile/1`
   over a numeric result. Each cell keeps its own status, so a withheld cell is censored as
   §7 censors one today.
+
 ## 9. Prior art
 
 - **OpenDP** (docs.opendp.org, `opendp.measures`): the words measure, privacy unit, privacy loss

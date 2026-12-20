@@ -15,7 +15,8 @@ versions), [ADR 0020](./0020-privacy-grades.md) (privacy grades), [ADR 0027](./0
 that date).
 
 **Amended 2026-12-17:** a topic keeps the stream it was sent: the sink creates topics without a retention limit and
-refuses a topic whose retention would delete the stream (see the amendment of that date).
+refuses a topic whose retention would delete the stream; and on three brokers or more a topic keeps three replicas and
+needs two in sync (see the two amendments of that date).
 
 ## Context
 
@@ -223,7 +224,8 @@ The producer is idempotent and transactional: `enable.idempotence` (librdkafka l
 aborts what it left open. The producer is opened before the stream's progress is read, so a producer of an earlier
 delivery is fenced first and nothing it still holds can commit after the read; a stream found complete closes the
 producer again and sends nothing. A stream unpaced (`pace=max`) is one transaction, the whole horizon, committed only
-when every row arrived and every record was acknowledged, and aborted otherwise.
+when every row arrived and every record was acknowledged, and aborted otherwise (the amendment of 2026-12-18 below
+makes it commit in parts by default).
 
 A transaction is bounded by `transaction-timeout=SECONDS` (900 by default, Kafka's default for the brokers'
 `transaction.max.timeout.ms`; at least 1, the producer's minimum of 1000 ms), which is the producer's
@@ -423,3 +425,46 @@ inside a topic's `retention.ms` still goes when it ages past it, as the topic's 
 what the brokers would delete within the hour, and what it cannot show to fit. The refusal names the topic, the limit and the remedies: lift the limit, choose another topic with
 `topic.EXPOSE`, or run a window nearer the present. Nothing about the records' bytes, keys or timestamps changes,
 and no digest moves.
+
+## Amendment of 2026-12-17: three replicas on three brokers
+
+Section 4 created a missing topic with the brokers' default replication, which is one replica unless the cluster says
+otherwise (`default.replication.factor`), and read neither the replication of an existing topic nor its
+`min.insync.replicas`. The producer is idempotent, so it waits for every replica in sync (`acks=all`), but with one
+replica, or with `min.insync.replicas=1`, a committed transaction lives on one broker's disk, and a broker that fails
+loses it after section 9 has recorded it as delivered.
+
+The adapter now reads the fewest replicas any partition of a topic has from the metadata it already reads, and
+`min.insync.replicas` with section 4's other values, and it keeps the number of brokers that metadata names, as it
+keeps the cluster's id. On a cluster of three brokers or more:
+
+- a topic the sink creates gets `replication-factor` 3, or the option when it is larger, and
+  `min.insync.replicas=2`; a `replication-factor` below 3 is `FLX-3504` before the topic is created;
+- a topic with fewer than three replicas of a partition, or a `min.insync.replicas` below 2, is `FLX-3514` when it is
+  checked, before a producer opens, naming the topic and the value.
+
+A cluster of one or two brokers cannot hold three replicas, so there the sink creates topics as before and checks
+neither value; a run against one broker, as in the tests and the how-to's sketch, is unchanged. A topic that reports
+neither value (a stand-in broker) is not held to them. Nothing about the records, the receipts or any digest changes.
+
+## Amendment of 2026-12-18: a transaction commits every twenty seconds, times out in sixty, and its errors are classed
+
+Section 9 made an unpaced stream one transaction, bounded by a `transaction-timeout` of 900 seconds. Two things follow
+from that. A producer that is killed holds back every read-committed consumer of its topic until the brokers abort its
+transaction, up to 15 minutes. And a stream that outgrows the transaction is refused after the work is done.
+
+- `transaction-timeout` is 60 seconds by default, so a reader waits at most that, plus the brokers' sweep for
+  transactions past it, for a dead producer.
+- An unpaced stream commits every `commit-every` seconds as it goes, by default a third of `transaction-timeout`, at
+  most 30 (20 at the default timeout): the rule that keeps a commit's two thirds of the timeout. Each commit records
+  the progress as section 9 describes, so resume and exactly once hold, and a stream that finishes inside the interval
+  is one transaction, as before. `commit-every=never` keeps the one transaction, and the refusal at 90% of the timeout,
+  for a stream that must be seen whole or not at all. It is `FLX-3504` for a paced stream.
+- The client's errors in a transaction are sorted as librdkafka's transactional API sorts them, and the adapter acts on
+  the class: a retriable error is answered by calling again (three calls in all); an error that requires abort aborts
+  the transaction at once, so nothing of it is visible and a new delivery resumes after the last commit; a fatal error
+  ends the producer, which is neither used again nor asked to abort. The `FLX-3505` message names the class and what a
+  new delivery will do. An error of the transactional calls that the client puts in none of the three is treated as fatal, as librdkafka advises; one that is not the client's (a flush that timed out) is shown as before, and the stream's close aborts.
+
+A delivery that commits in parts shows a reader a stream in parts, and a refusal part-way leaves what was committed (the
+resume skips it). No record's bytes, keys or timestamps change, and no digest moves.

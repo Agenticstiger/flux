@@ -238,6 +238,7 @@ export default defineUserConfig({
             '/engine/how-to/write-a-bundle-from-a-profile.md',
             '/engine/how-to/write-a-bundle-from-a-private-release.md',
             '/engine/how-to/score-a-run-against-a-profile.md',
+            '/engine/how-to/check-transition-counts-and-day-gaps.md',
             '/engine/how-to/seal-and-score-a-prediction.md',
             '/engine/how-to/forecast-the-next-state.md',
             '/engine/how-to/size-and-split-a-run.md',
@@ -296,6 +297,7 @@ export default defineUserConfig({
             '/engine/reference/sample.md',
             '/engine/reference/events.md',
             '/engine/reference/mcp.md',
+            '/engine/reference/glossary.md',
             {
               text: 'Specifications',
               link: '/engine/spec/',
@@ -325,6 +327,7 @@ export default defineUserConfig({
           text: 'Explanation',
           link: '/engine/explanation/',
           children: [
+            '/engine/explanation/in-plain-words.md',
             '/engine/explanation/architecture.md',
             '/engine/explanation/the-six-step-loop.md',
             '/engine/explanation/determinism-and-the-seed-tree.md',
@@ -332,6 +335,18 @@ export default defineUserConfig({
             '/engine/explanation/the-evidence-pack.md',
             '/engine/explanation/offline.md',
             '/engine/explanation/compared.md',
+          ],
+        },
+        {
+          text: 'Research',
+          link: '/engine/research/',
+          children: [
+            '/engine/research/foundations.md',
+            '/engine/research/prior-art.md',
+            '/engine/research/benchmarks.md',
+            '/engine/research/by-decision.md',
+            '/engine/research/references.md',
+            '/engine/research/cite.md',
           ],
         },
         {
