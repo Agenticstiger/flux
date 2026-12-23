@@ -36,7 +36,7 @@ A failure the engine can name carries an `FLX-nnnn` code. The thousands digit sa
 | [FLX-2108](./FLX-2108.md) | the recorded seed-path list is missing or no longer matches the plan |
 | [FLX-2109](./FLX-2109.md) | no applied run at this run id |
 | [FLX-2110](./FLX-2110.md) | run artifacts do not reproduce the recorded run digest |
-| [FLX-2111](./FLX-2111.md) | a --committed-slice or a story --emit names an expose this run does not emit |
+| [FLX-2111](./FLX-2111.md) | a --committed-slice, a --boundary-state or a story --emit names an expose this run does not emit |
 | [FLX-2112](./FLX-2112.md) | a run id, simulation id or expose id is not a safe identifier |
 | [FLX-2113](./FLX-2113.md) | the run directory does not belong to the plan it holds |
 | [FLX-2114](./FLX-2114.md) | the run digest moved from the recorded golden baseline |
@@ -51,6 +51,7 @@ A failure the engine can name carries an `FLX-nnnn` code. The thousands digit sa
 | [FLX-2123](./FLX-2123.md) | a committed run directory holds a file the run does not account for |
 | [FLX-2124](./FLX-2124.md) | the run's output leaves a parent with fewer children than the contract's minChildren |
 | [FLX-2125](./FLX-2125.md) | the scorecard cannot be written where it was asked to go |
+| [FLX-2126](./FLX-2126.md) | a recorded plan's generator digest is not the one this engine works out |
 | [FLX-2201](./FLX-2201.md) | run touched a seed-tree path the plan did not anticipate |
 | [FLX-2202](./FLX-2202.md) | seed-tree input outside its declared domain |
 | [FLX-2301](./FLX-2301.md) | the run's cast does not resolve |
@@ -124,6 +125,7 @@ A failure the engine can name carries an `FLX-nnnn` code. The thousands digit sa
 | [FLX-3419](./FLX-3419.md) | an option of the sample request is not usable |
 | [FLX-3420](./FLX-3420.md) | a regex rule costs more steps per value than fluxsim sample spends |
 | [FLX-3421](./FLX-3421.md) | --events names a file that cannot be written as a progress log |
+| [FLX-3422](./FLX-3422.md) | an identifier format holds fewer values than its rows |
 | [FLX-3501](./FLX-3501.md) | a sink needs an optional extra that is not installed |
 | [FLX-3502](./FLX-3502.md) | a value has no exact representation in the sink's format |
 | [FLX-3503](./FLX-3503.md) | the data read back is not the stream it is read as |
@@ -216,6 +218,7 @@ A failure the engine can name carries an `FLX-nnnn` code. The thousands digit sa
 | [FLX-3714](./FLX-3714.md) | a consumer query holds a LIKE pattern of more than 512 characters |
 | [FLX-3715](./FLX-3715.md) | a consumer query or registry derives more requirements than the engine reads |
 | [FLX-3716](./FLX-3716.md) | a calibrated parameter declares a held-out gap larger than its tolerance |
+| [FLX-3717](./FLX-3717.md) | a calibration names a number inside a large stored table |
 | [FLX-3800](./FLX-3800.md) | a store descriptor is not one the engine accepts |
 | [FLX-3801](./FLX-3801.md) | a blob of the artefact store fails a read check |
 | [FLX-3802](./FLX-3802.md) | the artefact store cannot be written as it stands |
@@ -254,6 +257,11 @@ A failure the engine can name carries an `FLX-nnnn` code. The thousands digit sa
 | [FLX-4116](./FLX-4116.md) | an offline kit fails a check |
 | [FLX-4117](./FLX-4117.md) | a model server does not honour the response schema it was sent |
 | [FLX-4118](./FLX-4118.md) | a model call is refused before it is sent |
+| [FLX-4119](./FLX-4119.md) | a clone's outcome store or its index is not valid, or refuses a write |
+| [FLX-4120](./FLX-4120.md) | a replay or a resume holds no outcome that matches a call, or one that does not match |
+| [FLX-4121](./FLX-4121.md) | a skill call is refused before a request is built |
+| [FLX-4122](./FLX-4122.md) | a clone that asks a model is refused by a command that does not read its outcomes yet |
+| [FLX-4123](./FLX-4123.md) | the entries log of a model-assisted clone does not hold what its stored outcomes yield |
 
 ## 5000: numerics
 
@@ -286,7 +294,9 @@ A failure the engine can name carries an `FLX-nnnn` code. The thousands digit sa
 | [FLX-5041](./FLX-5041.md) | value is outside the domain the kernel can hash |
 | [FLX-5042](./FLX-5042.md) | the World names no vertical this engine ships |
 | [FLX-5043](./FLX-5043.md) | an event log cannot be read as an object-centric log |
-| [FLX-5044](./FLX-5044.md) | a boundary state document cannot be written or read |
+| [FLX-5044](./FLX-5044.md) | a boundary document cannot be written or read |
+| [FLX-5045](./FLX-5045.md) | an event log declaration cannot be read |
+| [FLX-5046](./FLX-5046.md) | a consumer refused a boundary state document |
 | [FLX-5050](./FLX-5050.md) | this process flushes subnormal results to zero |
 
 ## 6000: expression language

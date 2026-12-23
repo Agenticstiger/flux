@@ -7,16 +7,19 @@ title: "ADR 0040: an artefact store read by size, then digest"
 ## Status
 
 Accepted 2026-11-29. Built with the clique-table type as its first media type: a large clique table is kept in
-the bundle's store. The model type, for a generator's model, was built 2026-12-17 (the last amendment). Builds on [ADR 0006](./0006-input-digest-is-a-closed-set.md)
+the bundle's store. The model type, for a generator's model, was built 2026-12-17 (the amendment of that date). Builds on [ADR 0006](./0006-input-digest-is-a-closed-set.md)
 (the closed set of inputs), [ADR 0021](./0021-clique-marginals-are-drawn-through-a-junction-tree.md) and
 [ADR 0036](./0036-binned-number-columns-join-clique-marginals.md) (clique marginals), and
 [ADR 0032](./0032-a-generator-plugin-is-declared-graded-and-stored.md) (a model pinned by its digest). The worker that
 is handed a model's bytes is [ADR 0042](./0042-generator-plugins-run-in-a-sandboxed-worker.md)'s.
 
 **Amended 2026-11-29:** a living clone's checkpoints are the one store read from an unbound record and the one
-store the engine prunes (see the last amendment).
+store the engine prunes (see the amendment of that date).
 
 **Amended 2026-12-17:** the status says what is built and what is not.
+
+**Amended 2026-12-22:** a stored clique table is held in memory as its array, no longer as nested decimal texts, and
+the cap of its type is 64 MiB (see the last two amendments).
 
 **Built:** the layout, the descriptor, the one reader and the one writer, and five media types: the clique table, the markdown text, the record, the compressed NDJSON that a clone's checkpoints use, and the model of a generator, which the engine reads from a store the command names and hands to the plugin's worker. **Not built:** nothing of this record's own is outstanding.
 
@@ -120,7 +123,7 @@ reader. Adding one is a change to that table, which brings its parser and that p
 
 | Media type | Cap | Read by | Added by |
 |---|---|---|---|
-| `application/vnd.agentics.flux.clique-table.v1+npy`: NumPy `.npy` version 1.0, dtype `<i8`, C order | 32 MiB | the engine, which compares the header with the one the bound shape gives and never parses it | the first change that stores clique tables |
+| `application/vnd.agentics.flux.clique-table.v1+npy`: NumPy `.npy` version 1.0, dtype `<i8`, C order | 64 MiB (32 MiB until the second amendment of 2026-12-22) | the engine, which compares the header with the one the bound shape gives and never parses it | the first change that stores clique tables |
 | `text/markdown`, UTF-8 | 1 MiB | the engine, as NFC text with no control character but line ends and tabs | the store itself |
 | `application/vnd.cncf.model.weight.v1.raw`: one uncompressed weights file | 1 GiB | nobody in the engine: its bytes go to the sandboxed worker only (ADR 0042) | the generator model store (amendment of 2026-12-17) |
 | `application/vnd.agentics.flux.record.v1+json` | 16 MiB | the caller that named the descriptor, as bytes it parses with the standard library's `json` under its own bounds | the store itself, for records of later decisions |
@@ -275,3 +278,36 @@ The model row of section 5 is built, as the first plugin that reads a model need
   does not read `index.json` to learn what a blob is (section 1). A bundle that names the digest of another blob in the
   store that `--generator-store` names would hand that blob to the plugin, so the person names a store that holds
   models only, as they name a plugin directory that holds the plugins they allow.
+
+## Amendment of 2026-12-22: a stored clique table is held as its array
+
+The amendment of 2026-11-30 says that a stored table is rebuilt as nested decimal texts of about 100 bytes a cell, and
+that a load then restores a few hundred megabytes at most. Neither is so any more.
+
+- **The table stays the array its blob holds**, read-only and in the buffer the blob was read into, and a row is spelled
+  when a reader takes it ([ADR 0021](./0021-clique-marginals-are-drawn-through-a-junction-tree.md#amendment-of-2026-12-22-a-stored-table-is-held-as-its-array)).
+  A load, with the generator's checks, takes about 9 bytes a cell (4,000,000 cells measured), so about 38 MB for the
+  4,194,304 cells one load restores. ADR 0021 gives what the later steps of a plan take.
+- **One case is still rebuilt as nested texts:** a table with a name that is not in NFC, or that holds a NUL. For it the
+  figures of 2026-11-30 stand.
+- **The cap and the budget stay**, 32 MiB and the cells one blob at that cap holds, counted as before. They now bound
+  the parameter register, which lists every cell at about 500 bytes a cell in plan and validate (100,000 cells
+  measured): about 2 GB at the limit, at that rate. The register took the same before this change, and the megabytes
+  given on 2026-11-30 left it out.
+- The format of the blob, the form in the Simulation and every refusal are as they were.
+
+## Second amendment of 2026-12-22: the cap of a clique table is 64 MiB
+
+The parameter register lists a table of more than 4,194,304 cells as blocks
+([ADR 0021](./0021-clique-marginals-are-drawn-through-a-junction-tree.md#second-amendment-of-2026-12-22-the-register-lists-a-large-stored-table-as-blocks)),
+so it no longer bounds the type.
+
+- **The cap is 64 MiB**, just under 8.4 million cells, and one load restores at most the 8,388,608 cells a blob at the cap
+  holds, counted as before. Of those, the tables the register lists cell by cell take at most 4,194,304 together, the
+  total one load held.
+- **What bounds it now** is the digests of a run, which spell every cell at 127 to 152 bytes a cell at their peak, and its
+  fidelity input, at about 40 bytes a cell on disk (4,198,400 cells measured). An evidence archive holds 256 MiB before
+  compression, which a table reaches near 5.5 million cells; `ship` refuses a run past it.
+- **A name that is not in NFC, or that holds a NUL**, is refused (`FLX-3105`) in a table of more than 4,194,304 cells. A
+  smaller table with one is rebuilt as nested texts, as before.
+- The format of the blob and the form in the Simulation are as they were.
