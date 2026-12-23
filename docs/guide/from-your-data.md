@@ -55,7 +55,14 @@ This environment gets the latest of each: flux-sim-engine 0.20.0,
 data-product-forge 0.54.0 and flux-stats 0.20.0. flux-sim-engine 0.20.0 needs
 flux-stats 0.20, which the `[profile]` extra of data-product-forge 0.54.0 accepts
 from 0.16 up to 1.0, so the engine and `fluid profile` use the same flux-stats.
-The steps of this guide were last run with data-product-forge 0.50.3.
+The steps of this guide were last run with data-product-forge 0.54.0 and
+flux-sim-engine 0.20.0.
+
+With DuckDB 2.0, data-product-forge 0.54.0 warns
+`duckdb_path_check_folds_dotdot` when it reads a local file
+([the path check on DuckDB 2.0](https://agenticstiger.github.io/forge_docs/advanced/duckdb-sandbox.html#the-path-check-on-duckdb-2-0)).
+`pip install 'duckdb<2'` avoids it, as the warning says, and gives the same
+profile for the sample data.
 
 ## 2. Get a FLUID contract from your data
 
@@ -152,10 +159,10 @@ Rounded extremes: created_at min to month, max to month.
 exposes[orders]: Calendar: 1 of 3 histograms published.
 Wrote /work/orders.profile.json (readable by you alone; read it before you share it).
 Pin it in the FLUX Simulation:
-  profile: {digest: sha256:3b63463bcbd8c7915e8592914c4dc08e8f7423c69d11e918568bb3bb19449d4b}
+  profile: {digest: sha256:cfae5277d59dcd4b55a2f13a7ae7be2be61b50acad03dd0d883d785cb826e4e8}
 ```
 
-On data-product-forge 0.50.3 the sample data gives this digest. Other data, or
+On data-product-forge 0.54.0 the sample data gives this digest. Other data, or
 another release, writes another, because the profile names the build that wrote
 it. For the sample data, the profile holds these values:
 
@@ -423,7 +430,7 @@ Copy the line `fluid profile` printed into the Simulation's
 ```yaml
 extensions:
   com.agentics.flux/1:
-    profile: {digest: sha256:3b63463bcbd8c7915e8592914c4dc08e8f7423c69d11e918568bb3bb19449d4b}
+    profile: {digest: sha256:cfae5277d59dcd4b55a2f13a7ae7be2be61b50acad03dd0d883d785cb826e4e8}
     emits:
       orders:
         rows: 600
@@ -447,10 +454,10 @@ fluxsim run bundle --profile orders.profile.json
 ```
 
 ```text
-plan written to .flux/runs/7a874369d6b009d3/plan.json (runId=7a874369d6b009d3, planDigest=sha256:...)
-applied to .flux/runs/7a874369d6b009d3 (runDigest=sha256:...)
+plan written to .flux/runs/24b8843ba62a95ce/plan.json (runId=24b8843ba62a95ce, planDigest=sha256:...)
+applied to .flux/runs/24b8843ba62a95ce (runDigest=sha256:...)
 emitted orders: 600 rows (generator)
-run 7a874369d6b009d3 complete
+run 24b8843ba62a95ce complete
 ```
 
 The run writes under `.flux/runs/` in the current folder. Each row is a JSON
@@ -458,9 +465,9 @@ array in the contract's column order:
 
 ```console
 $ head -n 3 .flux/runs/*/emits/orders.ndjson
-["ed27dc59656d66e5d3f09af088c93134","GB","97.85","2026-07-28T00:29:39.798Z"]
-["3880708c1dda3e9b00bcc491caee3743","GB","38.76","2026-09-15T23:36:07.465Z"]
-["1855a9e379abb209d7ec3e8d0a44a6ff","IE","14.57","2026-09-18T17:45:22.439Z"]
+["64b18f5e4dc1c675b7740934e151af4d","DE","36.17","2026-08-29T13:49:21.070Z"]
+["659ff660f8eaf8a4b4064ee0c533c184","GB","97.25","2026-07-12T01:24:38.735Z"]
+["3a3d72a1004c35837babca5fd3fd0f66","FR","99.32","2026-07-24T15:45:54.165Z"]
 ```
 
 The same bundle gives the same bytes on any machine. Your run id, rows and
@@ -480,10 +487,10 @@ reproducible: not checked | validity: not asserted
   rows: ok
   ...
   fidelity orders: passed -- 1 of 1 declared property within the margin against the pinned profile
-  calendar:created_at (orders): passed -- month withheld by the profile; dayOfWeek distance 0.0783 (tolerance 0.1); hourOfWeek distance 0.0555 (tolerance 0.1)
-  scorecard: overall 0.9634 against profile sha256:3b63463b... (covers 1 of 4 columns, 0 of 0 relationships)
-    dimensions: marginals 0.9939, temporal 0.9330; not measured: structure, joint, crossTable, invariants, queries, defects
-    table orders: 0.9533 (3 of 4 properties scored, 1 censored); covers 1 of 4 columns, 0 of 0 relationships
+  calendar:created_at (orders): passed -- month withheld by the profile; dayOfWeek distance 0.0716 (tolerance 0.1); hourOfWeek distance 0 (tolerance 0.1)
+  scorecard: overall 0.9787 against profile sha256:cfae5277... (covers 1 of 4 columns, 0 of 0 relationships)
+    dimensions: marginals 0.9933, temporal 0.9641; not measured: structure, joint, crossTable, invariants, queries, defects
+    table orders: 0.9738 (3 of 4 properties scored, 1 censored); covers 1 of 4 columns, 0 of 0 relationships
     shape: no flags in 4 profiled columns (9 tests at 1/1000 per run)
 ```
 
@@ -497,6 +504,11 @@ Three things happened:
   [SCORECARD-SPEC](../engine/spec/SCORECARD-SPEC.md) defines the scores.
 - The shape flags compared each profiled column with the run, for example its
   distinct count against the one the profile allows, and found nothing unlikely.
+
+The `calendar:created_at` line compares days and hours of the week. The
+Simulation declares no `rates` for `created_at`, so the line does not decide
+the result: with other rows it can read `outside, not gated`, and `verify`
+still passes.
 
 Pack the run with its evidence:
 
@@ -612,9 +624,10 @@ and your declarations, and the same bundle gives the same rows again.
 
 A run with neither a profile nor a slice is not checked at all: `fluxsim verify`
 says `fidelity orders: declared, not checked -- declares a fidelity block; pass
---committed-slice orders=file://<path> to run the check`, and `fluxsim ship`
-withholds the run with `committed-slice.present: orders declares a fidelity
-block; ship needs --committed-slice for it`.
+--committed-slice orders=file://<path>, or the owner's state document as
+--boundary-state orders=<file>, to run the check`, and `fluxsim ship` withholds
+the run with `committed-slice.present: orders declares a fidelity block; ship
+needs --committed-slice or --boundary-state for it`.
 
 ## Next
 
