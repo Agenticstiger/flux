@@ -55,6 +55,8 @@ demo/run/EVIDENCE.md
 
 `flux-manifest.json` lists every other file in the archive with its digest. `EVIDENCE.md` is the report. Read it straight from the archive.
 
+An archive holds at most 10,000 files, and 256 MiB of them before compression. `ship` exits 1 for a run past either and writes no pack, since an archive that large could not be verified. The message says which limit was passed and by how much, and past 256 MiB it names the largest files. When they are the rows, plan the run again with a smaller `--scale`.
+
 ```console
 $ tar xzOf ../out/demo.flux.tgz demo/run/EVIDENCE.md
 # Evidence: demo
@@ -193,18 +195,18 @@ Ship without a slice. The gate withholds the emit and writes nothing.
 ```console
 $ fluxsim ship . --run-id $(ls -t .flux/runs | head -1) -o ../out-a   # exit 1
 withheld: payment_recovery_moment
-  - committed-slice.present: payment_recovery_moment declares a fidelity block; ship needs --committed-slice for it
+  - committed-slice.present: payment_recovery_moment declares a fidelity block; ship needs --committed-slice or --boundary-state for it
 scorecard: overall 1 against what the bundle declares (covers 1 of 4 columns, 0 of 0 relationships)
   dimensions: structure 1; not measured: marginals, joint, crossTable, temporal, invariants, queries, defects
   table payment_recovery_moment: 1 (1 of 2 properties scored, 1 censored); covers 1 of 4 columns, 0 of 0 relationships
 nothing was written to the output directory
-FLX-8001: withheld payment_recovery_moment: committed-slice.present: ...; to fix: pass --committed-slice, ...
+FLX-8001: withheld payment_recovery_moment: committed-slice.present: ...; to fix: pass --committed-slice or --boundary-state, ...
 more: fluxsim explain FLX-8001  https://agenticstiger.github.io/flux/engine/reference/errors/FLX-8001.html
 ```
 
 ## Write a slice
 
-A slice is the committed real-data sample the check is measured against. The file holds one JSON object per line. The keys are the contract's column names. Decimals are strings, such as `"42.5000"`, because a JSON float is refused. The array-per-line form of the run's own `emits/*.ndjson` is refused too. Keep the file outside the bundle directory, since the loader refuses unknown files in it.
+A slice is the committed real-data sample the check is measured against. The file holds one JSON object per line. The keys are the contract's column names. Decimals are strings, such as `"42.5000"`, because a JSON float is refused. The array-per-line form of the run's own `emits/*.ndjson` is refused too. Keep the file outside the bundle directory, since the loader refuses unknown files in it. The slice must be a regular file, not a link, and `verify`, `ship` and `run` read at most `--max-slice-bytes` of it (64 MiB unless you raise it). A line that names a key twice is refused. `ship` reads every slice you give it, also for a table that declares no fidelity block, and compares its bytes with the files it packs; a slice it cannot read stops it before `ship` writes anything. With `fluxsim run --ship` that comes after the run and any `--sink` delivery.
 
 Start with four lines that are well formed but do not match the generated rows.
 
@@ -252,7 +254,7 @@ The pass means the generated rows sit inside the declared margins against this s
 
 ## Write what leaves, without the slice
 
-`ship` reads the slice itself. When the records must stay with the people who hold them, those people run `fluxsim boundary commit` on their side. It reads the bundle for the table's declarations and the slice for the records, and writes one JSON document of what may leave: the derived statistic, the commitment to the statistic, the state ordinal, the record count and the commitment time ([SEAM-FIDELITY-SPEC.md](../spec/SEAM-FIDELITY-SPEC.md) section 4). The document holds no record and no blinding value. The blinding value stays in the state directory, `.flux` here, which `ship` and `verify` use too, so one slice has one ordinal and one commitment whichever command forms it.
+`ship` reads the slice itself. When the records must stay with the people who hold them, those people run `fluxsim boundary commit` on their side. It reads the bundle for the table's declarations and the slice for the records, and writes one JSON document of what may leave: the derived statistic, the commitments to the statistic and to each column, a keyed digest of the records, the state ordinal, the record count and the commitment time ([SEAM-FIDELITY-SPEC.md](../spec/SEAM-FIDELITY-SPEC.md) section 4). The document holds no record and no blinding value. The blinding value stays in the state directory, `.flux` here, which `ship` and `verify` use too, so one slice has one ordinal and one commitment whichever command forms it.
 
 ```console
 $ fluxsim boundary commit . --committed-slice payment_recovery_moment=file://$(dirname "$PWD")/slice.ndjson -o ../state.json
@@ -266,17 +268,34 @@ $ grep -E '^    "(recordCount|stateOrdinal)"' ../state.json
 
 This is state 2 because the directory had already formed state 1 for the first slice above. A changed record set takes the next ordinal, and the same slice written again is the same state, with the same commitment.
 
-The document names its format in `_schemaURL`, and a reader refuses a format or a version it does not know. Read the [boundary state schema](../spec/boundary-state-1-0.schema.json) and [an example](../spec/boundary-state-1-0-example.json). Writing the document asks nothing of the check budget, so it can be written as often as needed, to a new name each time. A name that exists is never replaced.
+The document names its format in `_schemaURL`, and a reader refuses a format or a version it does not know. The command writes format 1-1-0: read the [boundary state schema](../spec/boundary-state-1-1.schema.json) and [an example](../spec/boundary-state-1-1-example.json), whose signing key is an example key. Writing the document asks nothing of the check budget, so it can be written as often as needed, to a new name each time. A name that exists is never replaced.
 
 ```console
 $ fluxsim boundary commit . --committed-slice payment_recovery_moment=file://$(dirname "$PWD")/slice.ndjson -o ../state.json   # exit 1
-FLX-5044: a boundary state document cannot be written or read -- the output ../state.json is taken, and the document is written to a new name only
+FLX-5044: a boundary document cannot be written or read -- the output ../state.json is taken, and the document is written to a new name only
 more: fluxsim explain FLX-5044  https://agenticstiger.github.io/flux/engine/reference/errors/FLX-5044.html
 ```
 
-Know what the document carries before it leaves. Some of `S` is values of the data: the levels of a categorical column (the command refuses a level the bundle's declared support does not name), the keys of a grouped statistic, the exact sums and a quantile that has no bins. The slice reference is a path on the owner's machine. `C2` commits to `S` only, and the document is not signed. It is a statement the owner made, and `ship` and `verify` do not read it yet.
+Know what the document carries before it leaves. Some of `S` is values of the data: the levels of a categorical column (the command refuses a level the bundle's declared support does not name), the keys of a grouped statistic, the exact sums and a quantile that has no bins. The slice is named by a keyed digest and the lines it was read from, never by its path. `C2` commits to `S` only. Unless the owner signs the document (below), it is a statement the owner made and nothing more.
 
 The command opens the slice as a regular file only, so a link, a pipe, a device and a directory are refused, and it reads at most `--max-slice-bytes` of it (64 MiB unless you raise it; the file is held whole and parsed, which takes about ten times its size in memory for typical records).
+
+## Check against the owner's document
+
+A consumer who holds the owner's state document and not the slice gives it to `verify` in place of the records, as `--boundary-state EXPOSE_ID=FILE`, once per table. `ship` takes the same option and runs the same checks before it packs. `--boundary-state` and `--committed-slice` cannot name the same table: both for one table is a usage error.
+
+The owner signs the document by giving `fluxsim boundary commit` a file that holds a 32-byte ed25519 seed, raw or hex, as `--signing-key`. The command prints the public half of that key, and the owner hands it to the consumer by a channel of their own. The consumer names a file holding it with `--trust-owner-key`. The key named inside the document is never what the signature is checked against.
+
+```console
+$ openssl rand -hex 32 > ../owner.key
+$ fluxsim boundary commit . --committed-slice payment_recovery_moment=file://$(dirname "$PWD")/slice.ndjson -o ../state-signed.json --signing-key ../owner.key --json | grep -o '"publicKey": "[0-9a-f]*"' | grep -o '[0-9a-f]\{64\}' > ../owner.pub
+$ fluxsim verify . --run-id $(ls -t .flux/runs | head -1) --boundary-state payment_recovery_moment=../state-signed.json --trust-owner-key ../owner.pub
+$ fluxsim ship . --run-id $(ls -t .flux/runs | head -1) -o ../out-owner --boundary-state payment_recovery_moment=../state-signed.json --trust-owner-key ../owner.pub
+```
+
+Before anything is compared, the document is checked against this run's own contract and fidelity block, and a document of format 1-0-0, which has no `C1`, is refused. With `--trust-owner-key`, every document must carry the owner's signature, name that key and verify against it. Once a `verify` passed, or a `ship` accepted every emit and every grade check passed, the consumer remembers the newest state it accepted per owner and table under `<state dir>/boundary/consumer.json`, where the state dir is `.flux` unless `--state-dir` says otherwise; a `verify` that fails or a `ship` that withholds remembers nothing. `run --verify` remembers at its verify step, whatever its later steps do. The memory does not refuse that same document again. A later check of an older state, or of a different document for the newest state under the same declarations, is refused. Without the key, the document is attributed to nobody, nothing is remembered, and the record says so. A note under the fidelity line of `verify` and `ship` says whether the document carries no signature, carries one that was not checked, or is signed by the trusted key. A table that declares no fidelity block takes no document, since nothing would be compared with it.
+
+The state's age is measured from its commitment time to the clock of the machine that checks it. A commitment time up to five minutes ahead of that clock counts as age zero; further ahead, the state is refused as dated in the future. The full list of what is checked is in [the boundary state reference](../reference/boundary-state.md#how-verify-and-ship-take-it).
 
 ## Sign the record
 
@@ -382,7 +401,7 @@ The pack carries the register as `run/parameter-register.json`, and `EVIDENCE.md
 
 ## Use it in CI
 
-Put `--json` before the command name to get one JSON document. The exit status is the gate: 0 when the pack was written, 1 when an emit was withheld. In the JSON, `ok` and `exitCode` repeat it, `artifacts.withheld` lists the withheld exposes, and `artifacts.archive` is the archive path on success.
+Put `--json` before the command name to get one JSON document. The exit status is the gate: 0 when the pack was written, 1 when an emit was withheld or the pack could not be written. In the JSON, `ok` and `exitCode` repeat it, `artifacts.withheld` lists the withheld exposes, and `artifacts.archive` is the archive path on success.
 
 ```console
 $ fluxsim --json ship . --run-id $(ls -t .flux/runs | head -1) -o ../out-e > ../report.json   # exit 1

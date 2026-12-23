@@ -653,12 +653,20 @@ statistic (ADR 0023 section 5).
     2026-11-18: "One-way only for now."); a dependency whose band has a lower bound above zero (decided by the
     maintainers, 2026-11-18: "Refuse until violations land.", refined below); a `to` column that
     is a primary or unique key column or any other column of a declared key; a `to` column that is part of a
-    composite foreign key, or of a one-to-one one (`distinct`); a `to` column that is drawn `given` another column
+    composite foreign key, or of a one-to-one one (`distinct`); a `to` column that the emit's history sets
+    (see "A column a history sets" below); a `to` column that is drawn `given` another column
     or that another column is drawn `given`; a `to` column that is an identifier or declares no draw and is not a
     foreign key; and an emit with no `fidelity` block. A `to` column that a contract `derive`, a FLUX-side rule, a
     `generates`, a scenario mapping or another dependency also determines is `FLX-6203`, and rules and dependencies
     that determine columns in a cycle are `FLX-6208` (§10). A `when` on a dependency, a `from` or `to` that is empty
     or names a column that does not exist, and a column on both sides are refused as the RFC refuses them.
+  - **A column a history sets.** A rule of any form (a dependency, a contract or FLUX-side `derive`, a check with
+    `generates`, a copy the run makes) that determines a column the emit's history sets is `FLX-6210`: the natural entity, the start
+    and the end of the validity window, and the entry's `activation` column. The history lays these out itself, so
+    the rule is a second source for them, which could give two entities one key or end a version before it starts. A rule
+    that this section or §10 refuses for another reason keeps that code. A check that generates nothing
+    states something about such a column and is read and counted as on any other. A recorded plan that holds such a
+    rule is run as it was made, and on an emit with no history the columns are judged as any other.
   - **Both ways** (a later step, since `bothWays` is refused above). Two keys never share a `to` value: the `from`
     column must have values the plan can list (its declared levels, or the ordinals the identifier scheme gives it),
     and the i-th of them, in canonical order or by ordinal, takes the i-th value of a keyed permutation of the `to`
@@ -806,14 +814,16 @@ requires one, as it does of every column (`FLX-3402`).
   value the copy writes, read as the column's type, on a row whose path reaches no row, in place of NULL (kernel 0.2.0;
   ADR 0022 section 6). A row whose path reaches a row whose value is NULL, and a row whose own value is NULL, keep NULL.
 - `fluxsim verify` reports each copy as a line of the `rules` of its emit: form `derive`, origin `shared`, named by its
-  rule id (`<relationship>.<column>` for `sharedColumns`, the attribute for `sharedAttribute`). It covers the rows
-  whose link, or whole path, reaches a row, so a row with no link, which holds NULL or its sentinel, is not the copy's
-  to decide, and a covered row holds when the column `IS NOT DISTINCT FROM` the source. A copy the run made is enforced: one violating row fails the run. A copy the run did not make is
-  reported with `enforced: false` and fails nothing: a member that is a key or a foreign key, and a `sharedColumns`
-  entry through a relationship of the expose to itself. A Simulation that does not declare `copies: true` has no copy
-  line at all, scored or reported, under either kernel. What the run made
-  is read from its recorded plan, not from the bundle. When the run does not emit the parent expose, `verify` names
-  the copy in its notes as one that cannot be checked and fails nothing.
+  rule id (`<relationship>.<column>` for `sharedColumns`, the attribute for `sharedAttribute`). It covers the rows whose
+  link, or whole path, reaches a row, so a row with no link, which holds NULL or its sentinel, is not the copy's to
+  decide, and a covered row holds when the column `IS NOT DISTINCT FROM` the source. Where the path crosses a link with
+  an `asOf` entry (ADR 0017 section 8), the copy covers the rows that reach no version too, unless a sentinel does, and
+  they hold when the column is NULL. A copy the run made is enforced: one violating row fails the run. A copy the run
+  did not make is reported with `enforced: false` and fails nothing: a member that is a key or a foreign key, and a
+  `sharedColumns` entry through a relationship of the expose to itself. A Simulation that does not declare `copies:
+  true` has no copy line at all, scored or reported, under either kernel. What the run made is read from its recorded
+  plan, not from the bundle. When the run does not emit the parent expose, `verify` names the copy in its notes as one
+  that cannot be checked and fails nothing.
 - `fluxsim verify` reports each conditional link and each sentinel as a line of the `rules` of its emit as well, of
   form `check` and origin `bundle`. A conditional link is `link:<relationship>`: it covers the rows whose link reaches a
   row, and a covered row holds when the link's condition is TRUE on it. A sentinel is

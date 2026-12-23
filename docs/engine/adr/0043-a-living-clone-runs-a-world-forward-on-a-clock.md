@@ -393,7 +393,7 @@ are in no leaf, manifest, checkpoint or receipt.
   windows left unchecked (the window holding the failing tick among them). A stored tick is parsed only when its bytes
   equal the regenerated ones, and a file larger than the regenerated tick is a record failure that is not read. Entities a window did not touch are not read again, and
   stored rows are read one tick at a time with only the current window's kept.
-- **Not yet checked.** The privacy receipt: a `flux-clone-leaf/1` genesis leaf carries no receipt digest, so the line
+- **Not yet checked.** (The amendment of 2026-12-22 replaces what this says of the privacy receipt.) The privacy receipt: a `flux-clone-leaf/1` genesis leaf carries no receipt digest, so the line
   says "none recorded" and is never a pass; it lands with the genesis gate that adds the digest and compares it with
   the bundle's signed statement. The entries and the divergence line: no entries log exists, so the line says "no
   entries". The statistical lines of this section. None of the three decides the exit code yet.
@@ -624,3 +624,160 @@ clone head` ask it (`flux_engine/clone/prove.py`).
   with `cryptography` alone, and the note this writes is read back by a second parser written in the test.
 - **Not changed.** No tick, leaf, head or digest. No new error code: a document or note that does not hold is a result
   of the command (exit 1), not a refusal.
+
+## Amendment of 2026-12-22: the privacy receipt line of verify
+
+This replaces what the amendment on verify says of the privacy receipt.
+
+- **The chain.** A `flux-clone-leaf/1` genesis leaf carries no receipt digest, and its format does not change.
+  `clone verify` binds the receipt through the run the leaf cites, one link at a time, from the files the clone's
+  `source.json` names: the run's `run-digest.json` hashes to the clone's genesis digest; `plan.json` hashes to its own
+  `planDigest`, which that file names; and, for a plan that pins a profile and names a receipt (`privacyReceipt`, ADR
+  0041), the run digest names the same digest and `privacy-receipt.json` hashes to it. Every file is read through a cap
+  of 16 MiB with no link followed, since a clone directory only names the state directory it is read from. The chain
+  recomputes no ledger: `plan` made it, and a receipt swapped or edited afterwards breaks a link.
+- **The line.** `pass`, with the receipt's digest, only for a run that records a receipt whose links all hold. `fail`
+  for a link that does not, which fails the report (exit 1). `none recorded` for a plan that pins a profile and names
+  no receipt, `not applicable` for one that pins no profile, and `not checked` for a file that cannot be read (missing,
+  a link, above the cap, not JSON). The last three fail nothing and are never a pass. In the JSON report
+  `privacyReceipt` keeps its `status` and `detail`, takes the statuses `not-applicable` and `not-checked`, and gives
+  the `digest` on a pass.
+- **The badge of the report.** The report gains a `badge` (`text`, `reason`, `receiptDigest`), made by the function
+  every surface uses (ADR 0045 section 7). It reads `verified` only for a full check, not one from a checkpoint, that
+  passed with a receipt line of `pass`. Otherwise it names what the receipt chain gave.
+- **Not yet checked.** The report ends with a line that names what it does not check, and `notYetChecked` lists the
+  same in the JSON report: the statistical lines, arrivals and the population against its expected path, divergence
+  along entity paths, and entries on dwell and on length rates. The line stays while it names anything.
+- **Export and fork.** Both check the clone as `verify` does and refuse one that does not hold, so a receipt line that
+  fails now refuses them too (`FLX-3407`), with the message naming the receipt.
+- **Not changed.** No tick, leaf, head, plan or run digest, and no error code. `verify` still takes no lock and writes
+  no file.
+
+## Amendment of 2026-12-22: the key of an exported version
+
+- An export copied the surrogate key of an entity's version before onto each version the clone added, so several rows of an
+  exported history had one primary key. Each now takes the key KERNEL-SPEC-2 section 8.8 gives it: the rows a history gains
+  go by start, entity, then version, and the one at place `p` takes the key of row `N + p`.
+- The place counts every version that starts before it, one still waiting on its lag included, so a version has the same key
+  in every export that holds it. An export of a fork has the keys of the clone it was made from until the fork takes an
+  entry of its own: from then on the two gain different rows, and each numbers its own.
+- A version whose row is past the room of its key is refused (`FLX-3403`), as section 8.8 refuses any continued row there.
+- `verify` numbers no added version, and none of its lines reads that key. So the export's check that its table is the one the
+  clone was verified against compares every cell but the key of an added version.
+- The run id of an export comes from its plan, which names no key: an export made again has the run id it had, with other
+  bytes and another run digest.
+
+## Amendment of 2026-12-22: the statistical lines of verify, transitions and ends
+
+Section 8 asks for statistical lines on every window. This adds the first two, and replaces what the amendment on verify
+says of them.
+
+- **What each window gets.** `clone verify` gives each window a `statistics` list, with up to two lines for each
+  continued history. `transitions`, for a history with a tracked column: the changes that left each level, against the
+  row in force at each change, entries applied, scored by the G statistic with cells that expect fewer than five pooled
+  and each level's G scaled to the mean the chi-square law expects of it. `ends`, for a history with a hazard: the ends,
+  against the exact hazard of every instant a version stood at risk. Each line gives its status, its score as a normal
+  `z`, its CUSUM, its limit, the tests it has made and its counts. The lines read the steps the verify regenerates. They
+  check that the engine draws from the law the bundle and its entries declare; that the stored rows are those steps is
+  what the record line checks.
+- **What waits.** A window with too little to test is `not-checked`, never a pass, and its counts wait for the next
+  window. Whether there is enough must not depend on where the changes went, and a count of changes would: an entity
+  leaves a level again only if it came back. So a test counts an entity once for each level it leaves, and its next
+  change from that level waits for the level's next test. A level that fewer than about ten entities ever leave is
+  never tested. The ends wait for enough exposure. The last window is not scored while it is partial, so a verify at any
+  `--through` scores the same full windows and gives them the same scores.
+- **A record lag.** An entity whose event waits for its record time is not advanced, so its later steps are seen late.
+  Its exposure is counted only as far as it has been looked at, and a late step counts in the window still open.
+- **When a line fails.** A CUSUM with reference value 0.5 runs over the tests of each line. The line fails, and with it
+  the report (exit 1), when the CUSUM passes `start + ln(lines) + 2 ln(max(tests, 12) / 12)`, for `lines` the
+  statistical lines of the clone. Under a fixed limit every lawful clone would fail once it is old enough. This limit
+  rises as the time-varying threshold of Huang and Veeravalli does (arXiv 2408.05817, equation 7, `r = 2`), whose
+  chances of an alarm add up to a bounded sum. Their proof needs independent observations and the CUSUM of the log
+  likelihood ratio, and these scores meet neither in full, so it gives the shape and the simulation gives the rate.
+  Repeated verifies of one clone look at the same tests again and add no chance of their own.
+- **How the limit is set.** By simulation, as section 8 says: the upper end of the 95% interval of the share of lawful
+  clones that fail is at or under 1 in 1,000 whole clones, in every world simulated, over 1,040 tests (twenty years of
+  weekly windows) and up to 24 lines. Past either the rate is not measured.
+  `tests/accuracy/clone/limits_run.json` records the worlds, the seeds, the rates and the departures caught. The engine
+  holds the digest of the code the limits were measured with, and a test fails when that code changes and the limits
+  were not measured again.
+- **A row an entry gives.** The changes of one test are all draws of one row. Changes from a level on the bundle's row
+  are one group, and each row an entry gives has a group of its own, by the levels the entry is for and the instant it
+  is in force from; a row that replaces another starts a new one. The level, the other levels and the law in force are
+  known before a change is drawn, so the grouping selects on nothing the draw decides. When a row gave
+  too few changes for a test before another replaced it, they are never tested. They stay in the count of the changes
+  that wait, which the line gives beside the number it tested.
+- **What it sees.** The lines find a departure in proportion to the events a window holds. With about five ends a test
+  a hazard 20% above the law's is seldom found; with 50 it is found within months. A pass on a small clone is weak
+  evidence, and the counts in the report say how weak.
+- **What "holds" means for export and fork.** Both refuse a clone that does not hold (`FLX-3407`). There, a clone holds
+  when its record, its order, its entries log, its privacy receipt and the enforced lines of every window do. The
+  statistical lines are left out: a lawful clone fails one by chance, its rows are still the ones the bundle, the
+  seed and the entries give, and nothing could ever clear the alarm, so a refusal would lock it for good. Export and
+  fork go on and name each such line with its first failing window, in the text output and as `statisticalAlarms` in
+  the report. That report is the only record: the exported run does not carry the alarm, since its plan would then
+  depend on the limits of an engine version, and a fork's own verify fails on it too. An alarm is either chance or
+  draws that do not follow the declared law. `clone verify` still exits 1 on one, its JSON report says which it is
+  (`holds` and `statisticalAlarms` beside `ok`), and the badge does not read `verified`.
+- **Not run.** A verify from a checkpoint runs no statistical line, as it runs no window line.
+- **Not yet checked.** The lengths of versions and the window at the seam, arrivals and the population against its
+  expected path, divergence along entity paths, and entries on dwell and on length rates.
+- **Not changed.** No tick, leaf, head, plan or run digest, and no error code. No digest, receipt or badge covers the
+  statistics; the badge follows the report's result, as it does for every line.
+
+## Amendment of 2026-12-22, later: arrivals
+
+- **Status.** Section 2's new entities and section 7's envelope are built. A history's continuation entry may declare
+  `arrivals: {perDay, month, dayOfWeek, hourOfWeek}`, `perDay` a decimal string and the factors those of a `rates` entry
+  (ADR 0025 section 2). The rate at an instant is `perDay` times the factors there. A clone's population can then grow; the
+  consequence above that it can only shrink holds for a history that declares none. KERNEL-SPEC-2 section 8.8 states the
+  draws, and `flux_engine/clone/arrivals.py` holds them.
+- **How a candidate is drawn.** Candidates are numbered from 0 on a path of their own, `arrive`. Each has a gap to the
+  one before (an exponential at the envelope, in whole milliseconds), a thinning test, a pick for its parent and its first
+  levels, all addressed by its number and none by a tick. A candidate that is kept is entity `E + m`.
+- **The envelope** is `perDay` times the product of each factor's own largest weight, times the high end of `times` that
+  `spec.clone.open` gives `<exposeId>.arrivals.perDay`. The product of the largest weights is taken even where they never
+  fall on one instant: it is one number read from the declaration, at the price of more candidates that are not kept.
+- **The key in `open`.** With `arrivals` declared, its `times` sets the envelope, and so which entities come. The envelope
+  cannot widen later without moving every candidate, so the key must state its largest multiplier: a bound with no `times`
+  is refused (`klPerWindow` alone lets a multiplier pass 1 and names no end), as is one that cannot be read, and one with a `by`,
+  since what a group means for an entity that is not there yet is not decided. Any other key at or under `<exposeId>.arrivals`
+  is refused as well: opening a factor later would widen the envelope of clones already started. `klPerWindow` beside `times` is fine. An entry on
+  it is still refused, as before: an entry that changes the rate is later work, and the envelope is fixed now so that it will move
+  no clone started today. With no `arrivals` declared the key does what it did: nothing, and `entry add` says the engine
+  does not change it. Such a clone keeps its bytes.
+- **A new entity's row.** The natural key goes on from its layout, so it must be a STRING or uuid identifier or an INT with
+  no range and no bins; the built-in demo world's key is spread over a range, and it takes no arrivals. A key that follows an identifier format (ADR 0030) is refused with
+  `arrivals`, by name: its values are dealt over the entities genesis has. An entity past the
+  room of that key is refused (`FLX-3403`) at the tick it comes in, whether or not the tick writes an event of it. The parent is the parent of a recorded
+  entity picked uniformly, so parents keep their shares in expectation; the `children` a parent declares lay out genesis and do
+  not bound what comes after, and a `one_to_one` parent is refused. The other columns are drawn at row `N + m` of the
+  history's emit. That number addresses drawn cells and nothing else. A row the history's versions table gains, a new entity's
+  first version or any later version, takes its surrogate key from row `N + p`, `p` its place among the inserts: two
+  numbers, which differ as soon as a candidate is not kept or an older entity changes. What cannot be drawn from that row alone is refused at `plan`, by name.
+- **`plan`** prints the rate, with seasonal factors its mean over the first 365 days too, the envelope, and how long the natural key has room for at the envelope.
+- **Checkpoints.** The header's `arrivalCursor` is the number of candidates, kept or not, by the tick's end, over every
+  continued history an events emit reads. A resume draws the gaps again from the seed and refuses (`FLX-3409`) a header that says another
+  number, a body that does not name exactly the entities that came, and a cursor that has one arrive at another time or in
+  another state. This replaces what the amendments of 2026-12-01 and 2026-12-17 say of `arrivalCursor`.
+- **Verify.** Every tick is regenerated, so an arrival that is missing, added, moved or altered fails the record line. In
+  the window lines, an entity whose first version opens in the window must have one `c`, with nothing before it; a `c`
+  of any other entity is a row no change made, and fails, as before. A failing new entity is named by its ordinal, `E` or
+  more. Of the statistical lines, `transitions` scores the changes of new entities with everyone else's, since they are draws of the
+  same rows. `ends` follows the entities at `G` alone: the end of a new entity is neither counted nor expected, so the line stays true
+  but says nothing of them, and `notYetChecked` names those ends for a clone with `arrivals`. The check of a window's number of arrivals against its rate, and of the population against its expected path, is
+  not built; `Arrivals.expected_between` gives the expected number exactly.
+- **Export.** `clone export` refuses a clone whose history declares `arrivals`, by name. An export builds each
+  entity's versions on its recorded rows, and a new entity has none; writing them, with the keys of rows `N + p`, is later work. `clone fork` carries them.
+- **What is bounded.** The envelope is at most a million candidates a day, and a tick expects at most a million (`FLX-3406`).
+- **What it costs.** A resume draws the gaps again from `G`, in chunks that are not kept: about 0.6 seconds for a year at
+  1,000 candidates a day, and about half a minute for a year at the largest envelope, a million a day, scaled from 20 days.
+  That is the gaps alone. The entities cost more, since each one is held in memory and takes its own steps: 30 daily ticks at 1,000
+  new entities a day, 30,024 entities and 49,329 rows, took 14 seconds at best and up to 50 on a machine in use. At a million
+  a day, three daily ticks had not finished after two minutes. The bounds above are not a promise that a rate is practical.
+- **Threat rows.** C1: a header, a body or a cursor whose arrivals are not the seed's is refused, and `resume --from
+  genesis` goes past it (`tests/clone/test_arrivals_clone.py`). C4: the entities are the same at any tick size. C7: the bounds above.
+- **Borrowed.** Thinning is Lewis and Shedler's (Naval Research Logistics Quarterly 26(3), 1979), as ADR 0025 uses it.
+  Addressing each draw by the event it is for follows Klein et al. (arXiv 2409.02086). Ciw 3.2.6 and Starsim 4.0.6 draw a number of arrivals for each
+  interval or step, which would make an arrival depend on how time is cut, so this departs from them.
+- **Not changed.** A clone with no `arrivals`: no draw, row, leaf, head, checkpoint or plan digest moves. No new error code.

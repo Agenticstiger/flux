@@ -740,3 +740,33 @@ window, and most rows held a date outside their own month.
 - **What moves.** Only a bundle whose `periods` entry carries `dates`. An entry without it is written, hashed and
   generated as before, so no recorded plan or golden moves; a bundle `init` writes from a contract with a periodic
   table that has its own DATE column gains the member.
+
+## Amendment of 2026-12-22: an events entry may not empty its own key
+
+A column under `before` is NULL on a `c`, and one under `after` is NULL on a `d`. An entry that mapped the event's own
+key column there (`before: { account_id: account_id }`) left every create without an entity. The bundle validated, and
+`verify` then refused every run, so no sink received a row.
+
+- **The rule.** An entry that maps the event's key column under `before` while `on` keeps `c`, or under `after` while
+  `on` keeps `d`, is `FLX-3403`. The key column is the one `verify` groups the events by: the `fromColumns` of a
+  to-one relationship whose `toColumns` are the history's natural entity, else the column of the same name.
+- **What to do instead.** A key column of the history's name needs no entry: each event takes it from its version. A
+  key column of another name does not hold the entity without one, so the message says to leave the op out of `on`, or
+  to point the relationship at a column of the history's name.
+- **What stays allowed.** Any other column that reads the natural entity, such as
+  `before: { previous_account_id: account_id }`, is an image like any other. `init` writes one for each
+  `before_<c>` and `after_<c>` the contract declares, the natural entity's included.
+- **What the rule reads.** `on`, as the rule for a required column does, and not whether an event of that op occurs. An
+  entity ends by the history's `end` or by its parent's lifetime, and a `when` may drop every event of an op. An entry
+  that emptied nothing for such a reason is refused too, and the advice holds for it.
+- **What moves.** No recorded plan or golden.
+
+## Amendment of 2026-12-23: a recorded run keeps the entry it was made with
+
+The rule above read every bundle, a recorded run's included. `verify` then could not read the rules of a run whose
+events had lost their key and passed it, where 0.19.0 failed it, and `replay` refused a run that had verified.
+
+- **The rule is for `validate` and for a new plan.** What reads a recorded run (`verify`, `ship`, `deliver`, `replay`,
+  `apply --run-id`, and a clone that makes its first run again) reads the entry as it was made. `verify` scores the
+  events, so a run whose events name no entity fails as it did.
+- **What moves.** Nothing: the entry was bound into `H` before and after.
