@@ -34,10 +34,10 @@ a slice of your records instead.
 
 | Package | Latest on PyPI | Used here for | Status |
 |---|---|---|---|
-| `flux-spec` | 0.6.1 | validating the bundle (the engine installs it) | released; flux-sim-engine 0.20.0 installs 0.6.1, the newest it accepts |
-| `flux-sim-engine` | 0.20.0 | `fluxsim validate`, `run`, `verify` and `ship` | released; reads a profile from 0.6.0 |
-| `data-product-forge` | 0.54.0 | `fluid init --discover` and `fluid profile` | released; `fluid profile` from 0.31.0; the profile of step 3 names format 1-3-0, the one `--bundle` writes in step 6 names 1-0-0, and `--tier`, from 0.47.0, writes 1-7-0 |
-| `flux-stats` | 0.20.0 | the statistics behind the engine and `fluid profile` | released with the engine, at its version; the `[profile]` extra installs it |
+| `flux-spec` | 0.6.1 | validating the bundle (the engine installs it) | released; flux-sim-engine 0.21.0 installs 0.6.1, the newest it accepts |
+| `flux-sim-engine` | 0.21.0 | `fluxsim validate`, `run`, `verify` and `ship` | released; reads a profile from 0.6.0 |
+| `data-product-forge` | 0.55.0 | `fluid init --discover` and `fluid profile` | released; `fluid profile` from 0.31.0; the profile of step 3 names format 1-3-0, the one `--bundle` writes in step 6 names 1-0-0, and `--tier`, from 0.47.0, writes 1-7-0 |
+| `flux-stats` | 0.21.0 | the statistics behind the engine and `fluid profile` | released with the engine, at its version; the `[profile]` extra installs it |
 
 The engine needs Python 3.11 or newer. One environment holds both tools:
 
@@ -51,14 +51,14 @@ The `[profile]` extra brings DuckDB, which `fluid init --discover` and
 the profile holds; the engine uses the same flux-stats. Every command below,
 the Python snippets included, runs in this environment.
 
-This environment gets the latest of each: flux-sim-engine 0.20.0,
-data-product-forge 0.54.0 and flux-stats 0.20.0. flux-sim-engine 0.20.0 needs
-flux-stats 0.20, which the `[profile]` extra of data-product-forge 0.54.0 accepts
+This environment gets the latest of each: flux-sim-engine 0.21.0,
+data-product-forge 0.55.0 and flux-stats 0.21.0. flux-sim-engine 0.21.0 needs
+flux-stats 0.21, which the `[profile]` extra of data-product-forge 0.55.0 accepts
 from 0.16 up to 1.0, so the engine and `fluid profile` use the same flux-stats.
-The steps of this guide were last run with data-product-forge 0.54.0 and
-flux-sim-engine 0.20.0.
+The steps of this guide were last run with data-product-forge 0.55.0 and
+flux-sim-engine 0.21.0.
 
-With DuckDB 2.0, data-product-forge 0.54.0 warns
+With DuckDB 2.0, data-product-forge 0.55.0 warns
 `duckdb_path_check_folds_dotdot` when it reads a local file
 ([the path check on DuckDB 2.0](https://agenticstiger.github.io/forge_docs/advanced/duckdb-sandbox.html#the-path-check-on-duckdb-2-0)).
 `pip install 'duckdb<2'` avoids it, as the warning says, and gives the same
@@ -159,10 +159,10 @@ Rounded extremes: created_at min to month, max to month.
 exposes[orders]: Calendar: 1 of 3 histograms published.
 Wrote /work/orders.profile.json (readable by you alone; read it before you share it).
 Pin it in the FLUX Simulation:
-  profile: {digest: sha256:cfae5277d59dcd4b55a2f13a7ae7be2be61b50acad03dd0d883d785cb826e4e8}
+  profile: {digest: sha256:0cdf4ae7a4fe15fdf3daf605a89f272576ec9e4401203809223b22ef8ed06de2}
 ```
 
-On data-product-forge 0.54.0 the sample data gives this digest. Other data, or
+On data-product-forge 0.55.0 the sample data gives this digest. Other data, or
 another release, writes another, because the profile names the build that wrote
 it. For the sample data, the profile holds these values:
 
@@ -430,7 +430,7 @@ Copy the line `fluid profile` printed into the Simulation's
 ```yaml
 extensions:
   com.agentics.flux/1:
-    profile: {digest: sha256:cfae5277d59dcd4b55a2f13a7ae7be2be61b50acad03dd0d883d785cb826e4e8}
+    profile: {digest: sha256:0cdf4ae7a4fe15fdf3daf605a89f272576ec9e4401203809223b22ef8ed06de2}
     emits:
       orders:
         rows: 600
@@ -454,10 +454,10 @@ fluxsim run bundle --profile orders.profile.json
 ```
 
 ```text
-plan written to .flux/runs/24b8843ba62a95ce/plan.json (runId=24b8843ba62a95ce, planDigest=sha256:...)
-applied to .flux/runs/24b8843ba62a95ce (runDigest=sha256:...)
+plan written to .flux/runs/0b87a26fac04c23f/plan.json (runId=0b87a26fac04c23f, planDigest=sha256:...)
+applied to .flux/runs/0b87a26fac04c23f (runDigest=sha256:...)
 emitted orders: 600 rows (generator)
-run 24b8843ba62a95ce complete
+run 0b87a26fac04c23f complete
 ```
 
 The run writes under `.flux/runs/` in the current folder. Each row is a JSON
@@ -488,7 +488,7 @@ reproducible: not checked | validity: not asserted
   ...
   fidelity orders: passed -- 1 of 1 declared property within the margin against the pinned profile
   calendar:created_at (orders): passed -- month withheld by the profile; dayOfWeek distance 0.0716 (tolerance 0.1); hourOfWeek distance 0 (tolerance 0.1)
-  scorecard: overall 0.9787 against profile sha256:cfae5277... (covers 1 of 4 columns, 0 of 0 relationships)
+  scorecard: overall 0.9787 against profile sha256:0cdf4ae7... (covers 1 of 4 columns, 0 of 0 relationships)
     dimensions: marginals 0.9933, temporal 0.9641; not measured: structure, joint, crossTable, invariants, queries, defects
     table orders: 0.9738 (3 of 4 properties scored, 1 censored); covers 1 of 4 columns, 0 of 0 relationships
     shape: no flags in 4 profiled columns (9 tests at 1/1000 per run)

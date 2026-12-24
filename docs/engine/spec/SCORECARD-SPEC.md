@@ -1,4 +1,4 @@
-# Scorecard: normative specification (format 1-7-0)
+# Scorecard: normative specification (format 1-8-0)
 
 > **In short.** A scorecard says how close a run is to the profile its Simulation pins, as exact scores per property, per table, per fidelity dimension and for the whole run. `verify` and `ship` form it, and a Simulation can declare thresholds that make `ship` withhold a run.
 
@@ -14,17 +14,18 @@ forms as `scorecard.json` in the run directory (§5).
 
 Normative files beside this page:
 
-- [`scorecard-1-7.schema.json`](scorecard-1-7.schema.json): the JSON Schema,
+- [`scorecard-1-8.schema.json`](scorecard-1-8.schema.json): the JSON Schema,
   whose `$id` is
-  `https://agenticstiger.github.io/flux/engine/spec/scorecard/1-7-0/FluxScorecard.json`.
+  `https://agenticstiger.github.io/flux/engine/spec/scorecard/1-8-0/FluxScorecard.json`.
   The schema checks the shape; this page says how every number is formed.
+  [`scorecard-1-7.schema.json`](scorecard-1-7.schema.json),
   [`scorecard-1-6.schema.json`](scorecard-1-6.schema.json),
   [`scorecard-1-5.schema.json`](scorecard-1-5.schema.json),
   [`scorecard-1-4.schema.json`](scorecard-1-4.schema.json),
   [`scorecard-1-3.schema.json`](scorecard-1-3.schema.json),
   [`scorecard-1-2.schema.json`](scorecard-1-2.schema.json) and
   [`scorecard-1.schema.json`](scorecard-1.schema.json) are kept beside it for
-  the documents of formats `1-5-0`, `1-4-0`, `1-3-0`, `1-2-0`, and `1-0-0` and `1-1-0`, which name their own `$id`.
+  the documents of formats `1-7-0`, `1-6-0`, `1-5-0`, `1-4-0`, `1-3-0`, `1-2-0`, and `1-0-0` and `1-1-0`, which name their own `$id`.
 - [`scorecard-example.json`](scorecard-example.json): a scorecard of format
   `1-2-0` with a scored, a censored and a refused property, a table with no
   fidelity block, a missed threshold, a coverage floor and a `minCredibility`
@@ -36,7 +37,9 @@ Normative files beside this page:
   format `1-5-0`: a rank correlation compared with a noisy reference, a property grouped by bins and a
   children-per-parent row grouped by a parent column.
   [`scorecard-1-6-declared-example.json`](scorecard-1-6-declared-example.json) is a scorecard of format `1-6-0`: a
-  run that pins no profile, scored against what its bundle declares. The tests validate each against its schema.
+  run that pins no profile, scored against what its bundle declares.
+  [`scorecard-1-8-example.json`](scorecard-1-8-example.json) is a scorecard of format `1-8-0`: a run against a
+  distorted profile. The tests validate each against its schema.
 
 The scorecard reads the outcomes of the profile path (PROFILE-SPEC.md §7)
 and nothing else. The engine still reads no record of the data a profile
@@ -51,11 +54,12 @@ so one run and one profile give the same bytes everywhere.
 | Key | Holds |
 |---|---|
 | `_producer` | A URI naming the tool that wrote the scorecard. |
-| `_schemaURL` | The schema's `$id`. The format version is part of it. A scorecard names `1-7-0` only when it holds a `daysBetween` row (§3); otherwise it names `1-6-0` only when it holds the `reference` member or a `skipped` query row (§3a); otherwise it names `1-5-0` only when it holds a `rankCorrelation` row or a property row with `groupByBins` (§3), or a children-per-parent row grouped by a parent column; otherwise it names `1-4-0` only when it holds a children-per-parent row or a calendar row (§3), a property row that carries the `sampling` member of its `widening` (§9a), or the `queries` member of the `queries` dimension (§3a), or the top-level `overlay` member; otherwise it names `1-3-0` when it holds a fact or a relationship row (§3) or a property compared with a noisy statistic (§9), and every other scorecard names `1-2-0`, each keeping the bytes that format wrote. |
+| `_schemaURL` | The schema's `$id`. The format version is part of it. A scorecard names `1-8-0` only when it holds the `confidentiality` member; otherwise it names `1-7-0` only when it holds a `daysBetween` row (§3); otherwise it names `1-6-0` only when it holds the `reference` member or a `skipped` query row (§3a); otherwise it names `1-5-0` only when it holds a `rankCorrelation` row or a property row with `groupByBins` (§3), or a children-per-parent row grouped by a parent column; otherwise it names `1-4-0` only when it holds a children-per-parent row or a calendar row (§3), a property row that carries the `sampling` member of its `widening` (§9a), or the `queries` member of the `queries` dimension (§3a), or the top-level `overlay` member; otherwise it names `1-3-0` when it holds a fact or a relationship row (§3) or a property compared with a noisy statistic (§9), and every other scorecard names `1-2-0`, each keeping the bytes that format wrote. |
 | `run` | `runId`, `planDigest` and `runDigest` of the run scored. |
 | `profile` | `digest`, the pinned profile's `jcs-document` digest. A scorecard holds exactly one of `profile` and `reference`. |
 | `reference` | Format `1-6-0`, for a run that pins no profile: `{ "kind": "declarations" }`. The properties are scored against what the run's bundle declares (§5a), and the scorecard holds no `profile`. |
 | `overlay` | Format `1-4-0`, only when the Simulation declares a profile overlay (ADR 0030 section 7): `name` and `digest`, the overlay's name and the `jcs-document` digest of its `{name, patch}`. The properties are then scored against the overlaid profile, `MergePatch(profile, patch)`, read by the profile reader at the pinned profile's format, while `profile` still names the pinned profile. The overlay's numbers are a scenario the maintainers wrote, not a measurement, and the privacy grade reads the pinned profile. `ship` and `verify` read the overlay from the plan, which records it. |
+| `confidentiality` | Format `1-8-0`, only for a run that pins a profile whose `confidentiality` block names a tier other than `full` (PROFILE-SPEC.md section 5c): `tier`, the tier's names as the profile lists them, and `distortion`, one entry `{ "exposeId", "column", "band" }` for each scaled column that has a band, sorted by `exposeId` and then `column` and left out when there is none. `band` is the widest band of the statistics in the column's own list: `under2`, `2to5` or `5andOver`. The columns are those the plan's own record of the block names, in the tables the run wrote: a hidden column, or one the contract leaves out, is named nowhere, and the member holds no count. No statistic, factor, offset or permutation is named. It scores nothing and no threshold reads it. A run of a plan recorded without that record has no such member. |
 | `met` | Whether every declared threshold is met and every measured `minCredibility` is reached (§4). |
 | `overall` | The run's score (§3). |
 | `coverage` | How much of the contract the score speaks for, over every table that records a contract (§3). |
@@ -140,7 +144,7 @@ refusals, each a code and a reason that names columns, rows and counts.
 | `structure` | `support`, grouped or not: whether every value is one the data holds |
 | `marginals` | `mean`, `quantile`, `marginalHistogram` and `levelHistogram` with no `groupBy` |
 | `joint` | `correlation`, `rankCorrelation` (format `1-5-0`), and those four kinds with a `groupBy` or a `groupByBins`: two columns of one table together |
-| `crossTable` | referential integrity of every declared relationship (format `1-3-0`, below) and children per parent (format `1-4-0`, below); later, multi-table fidelity properties. A fidelity block's `relationships` statistics are recorded as outside by `verify` and not listed here (SEAM-FIDELITY-SPEC section 2) |
+| `crossTable` | referential integrity of every declared relationship (format `1-3-0`, below) and children per parent (format `1-4-0`, below); later, multi-table fidelity properties. A fidelity block's `relationships` statistics are compared by `verify` and not listed here (SEAM-FIDELITY-SPEC section 2) |
 | `temporal` | each histogram of a date column's published calendar (format `1-4-0`, below) and each `daysBetween` property, grouped or not (format `1-7-0`, below); later, periods and series and checks across periods |
 | `invariants` | each fact scored against the share the profile measured (format `1-3-0`, below) |
 | `queries` | the consumers' queries as counted on the run, when the bundle declares `consumers` (format `1-4-0`, §3a) |
@@ -353,8 +357,11 @@ A `counted` member holds:
   statistic <JSON pointer>`: a column or a pointer, never a value. A skipped query neither meets nor misses a
   tolerance and is in no share, as a query with no target is. In the dimension's `counts` it is `censored`, not
   `scored` and not `refused`; the coverage of the run (§3) is of the profile's properties and does not read it.
-  A scorecard that holds a skipped row names `1-6-0`; every other scorecard names the format it named before, byte
-  for byte. [`scorecard-1-6-skipped-example.json`](scorecard-1-6-skipped-example.json) is one.
+  A scorecard that holds a skipped row names `1-6-0`, or a later format when it holds something only that one has:
+  a row skipped for the pinned profile comes with a distorted profile, so its scorecard holds the `confidentiality`
+  member and names `1-8-0`. A row skipped for the held-out profile alone leaves `1-6-0`.
+  [`scorecard-1-6-skipped-example.json`](scorecard-1-6-skipped-example.json) is one with such rows, as engines before
+  format `1-8-0` wrote it.
 - **Targets.** A calibration query's target is the `true` count over `k` of the entry of its name in the
   `queries` section of the profile the bundle pins, per group of its `groupBy` column for profile format
   `1-3-0`. A held-out query's target is read the same way from the profile given to `verify --held-out`, which
@@ -566,11 +573,15 @@ scorecard is formed. The write replaces what the name holds and follows no link.
 for it (a run that pins a profile it was handed none of, or a run that pins none
 whose bundle has no property to score: `FLX-3109`; and a usage error with
 `--sample`), when its directory is a link (`FLX-2118`), and when its name is not a
-regular file, lies inside the state directory or the bundle directory, sits in a
-directory that cannot be written, or sits in a directory the filesystem cannot
-examine (a part of the path that is a file, a loop of links, a name that is too
-long) (`FLX-2125`). The name is checked again just before
-the write, so a path changed while the legs ran is refused too. A write that fails
+regular file, lies inside the state directory, lies directly in the bundle directory
+or in a folder of it that is not the user's own, sits in a directory that cannot be
+written, or sits in a directory the filesystem cannot examine (a part of the path that
+is a file, a loop of links, a name that is too long) (`FLX-2125`). The folders that are
+not the user's own are `run`, where the evidence pack puts the run, `store`, which holds
+the bundle's stored tables, and any folder laid out as a state directory. Any other
+folder of the bundle may hold the file, since the bundle's reader does not open it.
+`ship` packs what lies in the bundle's folders, except the folder it writes to and state
+directories. The name is checked again just before the write, so a path changed while the legs ran is refused too. A write that fails
 for a name given with `--scorecard-out` is `FLX-2125`. The default write into the run
 directory is best effort: when the run directory cannot be written, the write is
 skipped, one note on stderr says so, and the verdict and the exit code are those the
@@ -661,7 +672,7 @@ Format `1-6-0` scores such a run against what its bundle declares. The scorecard
 - **When there is one.** A run with no property to score has no `scorecard` key. A run that pins a profile is scored
   against the profile, as before, and a scorecard never holds both references.
 - **It informs and does not gate.** A property `outside` or `refused` fails neither `verify` nor `ship`. Only a measured
-  `minCredibility` floor (§4) and the lines that fail the run (a rule, calendar or exposure line, §5) do: the
+  `minCredibility` floor (§4) and the lines that fail the run (a rule, calendar or exposure line, or a check that could not be made, §5) do: the
   scorecard's `met` is false for them, in the file `verify` leaves and in the one `ship` packs.
 - **Where it goes.** `ship` packs it as it packs any scorecard (§5).
 
@@ -814,7 +825,7 @@ column.
 The format grows by minor versions, as the profile format does
 (PROFILE-SPEC.md §8): a minor version adds an optional key, a status value or
 a dimension's first property kind, and never changes what a key of format
-`1-0-0` means. Format `1-7-0` adds the `daysBetween` row (§3), the `temporal` dimension's second scored kind. A scorecard names `1-7-0` only when it holds such a row. Every other scorecard names the format it named before, byte for byte what that format wrote, as for the `rankCorrelation` row of `1-5-0`. The engine reads scorecards of formats `1-0-0` to `1-7-0`. Format `1-6-0` adds the top-level `reference` member (§1, §5a), which a run that pins no profile holds in
+`1-0-0` means. Format `1-8-0` adds the top-level `confidentiality` member (§1), which a run that pins a coarse or distorted profile holds. A scorecard names `1-8-0` only when it holds the member, and every other scorecard names the format it named before, byte for byte what that format wrote. Format `1-7-0` adds the `daysBetween` row (§3), the `temporal` dimension's second scored kind. A scorecard names `1-7-0` only when it holds such a row. Every other scorecard names the format it named before, byte for byte what that format wrote, as for the `rankCorrelation` row of `1-5-0`. The engine writes scorecards of formats `1-2-0` to `1-8-0` and reads none back. Format `1-6-0` adds the top-level `reference` member (§1, §5a), which a run that pins no profile holds in
 place of `profile`. A scorecard that holds it names `1-6-0`, and one of a run that pins a profile holds no `reference`
 and names the format it named before, byte for byte what that format wrote. Format `1-5-0` adds the `rankCorrelation` row and a property row's `groupByBins` member (§3), the `joint`
 dimension's second scored kind, and the widening of §9b. Format `1-4-0` adds the children-per-parent row and the calendar row (§3), the dimension `temporal` its first scored rows, the `queries` member of the `queries` dimension (§3a), the `sampling` member of a property row's
