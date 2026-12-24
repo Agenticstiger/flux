@@ -270,7 +270,9 @@ leaves every entity one version, none ends.
   version's key, the parent's key, a validity column, the activation, a tracked column or the end column) and
   that no rule sets takes, on every version, the value its own cell draws on the entity's first version row.
   The later rows' cells are never drawn. A foreign key other than the parent's is picked on the first version
-  row and carried too. A carried column drawn `given` a tracked column is `FLX-3403`, since its value would have
+  row and carried too. So a primary or `unique` column that is a foreign key as well is `FLX-3403`, where an entity
+  can have more than one version: its versions would share the key. A recorded plan runs as it was made. A carried
+  column drawn `given` a tracked column is `FLX-3403`, since its value would have
   to change with a column that changes.
 - **No exact allocation.** A column of a history's emit under `allocation: exact` is `FLX-3403`, since its values
   follow the entity, not the row.
@@ -310,9 +312,22 @@ or TIMESTAMP column of `emit`. Anything else is `FLX-3403`.
   through the link, is `FLX-3403` at plan time, since a row that finds no version would write NULL there;
   unless the history has no `end` and the declared range of `date` starts at or after `until`, so that every
   row finds a version.
-- **Without an entry**, a path into a history's emit may read the entity's carried columns, its key and its
+- **By the version's own key.** A relationship whose `toColumns` hold the primary key of the history's emit, or another
+  column laid out as a key over its rows, or the natural entity with the validity start, names one version. A column that
+  versions share does not, though the contract calls it `unique`: the natural entity's, a carried foreign key, a validity
+  column. A path through it may read any column of that version, and it takes
+  no entry: an `asOf` entry is for the entity's key.
+- **Without an entry**, a path by the entity's key into a history's emit may read the entity's carried columns, its key and its
   activation, which are the same on every version. A tracked column, a validity column or a column a rule sets
-  stays `FLX-6106`, and the message names `asOf`.
+  stays `FLX-6106`, and the message names `asOf`, also for a `check` that sets no column: the run draws nothing from
+  it, but `verify` counts it on the written rows and holds the run to its band. So is a `within` entry whose lifetime can differ between the
+  versions of an entity, and a path that goes on through a foreign key of the history that can (a tracked one, or
+  one a `links` condition decides): the run reads the version the key picked, which the written rows do not say, so
+  no reader of them can check it. Accepted without an entry are a lifetime or a key that every version holds, a
+  `derive` over such columns and a `COALESCE(previous.<column>, ...)` on the column itself included, when no other argument reads `previous` and they
+  read such columns or one of them is a column the contract requires, so that the first version's value is kept (a
+  dependency on a derived column only where the contract requires that column, since a NULL there is not covered), a link to a key that no two versions share, and a history of one version for
+  each entity. A recorded plan runs as it was made.
 - **The pick** is unchanged: a child picks a row of the history's emit as any child does, so an entity is picked
   in proportion to its versions, and its foreign key copies the entity's key. Which version a path reads is the
   date's, not the pick's. A `distinct` or `one_to_one` relationship into a history's emit, and a `counts` entry
@@ -501,9 +516,10 @@ every byte. It needs `parent.relationship` and a `lifetimes` entry (ADR 0024 sec
 reaches: its `start` column, and its `end` column when it names one, are the lifetime the history keeps to. Without
 the entry the history is refused at validation with `FLX-3403`, naming `parent.lifetime`; a `parent.lifetime` that is
 not `true` or `false` is refused the same way. When the parent emit declares a history of its own, a lifetime
-column that history does not carry (a validity column, the activation, a tracked or the end column, or one a rule
-sets) can differ between the versions of one parent, so the bound would hold an entity to an arbitrary version: the
-history is refused with `FLX-3403`, naming the emit and the columns. Kernel `0.2.0` only, as every history.
+column that history does not carry (a validity column, the activation, a tracked or the end column, one a rule sets,
+an end that a `duration` draws or a date that a `within` entry sets) can differ between the versions of one parent, so
+the bound would hold an entity to an arbitrary version: the history is refused with `FLX-3403`, naming the emit and
+the columns. A recorded plan runs as it was made. Kernel `0.2.0` only, as every history.
 
 **The lifetime.** For an entity, `P = [ps, pe]` is the lifetime of its parent row, read in the chain's unit as
 ADR 0024 reads a lifetime: a DATE start bounds a TIMESTAMP chain from its midnight, a DATE end up to the last
@@ -1329,3 +1345,79 @@ refused the pairs by name until it held those cells at zero; it now reads them.
   states that obligation, as it states a noisy history's, whenever a tracked column holds pairs.
 - **What does not change.** A profile with no `structural` pairs writes the bundle it wrote before, and no recorded
   plan moves: the reading is `init`'s alone.
+
+## Amendment of 2026-12-23: a rule on a column the history sets
+
+Section 2 refuses an `activation`, tracked or end column that a rule sets. The `activation` column (`FLX-6210`) and the
+end column (`FLX-6203`) were held to it, and a tracked column was not: a rule on one was accepted and wrote over the
+drawn changes. In a history of 60 entities and 200 versions, a `derive` or a `dependency` that reads only columns an
+entity keeps left the tracked column the same across all 140 changes.
+
+A rule of any form that sets the natural entity, the start, the end, the `activation` column or a tracked column is now
+`FLX-6210` at plan time, not `FLX-3403` (EXPR-SPEC-2 section 8). A tracked column that is also the end column stays
+`FLX-6203`. A rule may read any of them. `init` tracks no column that a rule sets, with a `when` or without, and writes
+no `generates` onto a column the history tracks or ends on. A recorded plan that holds such a rule is run as it was
+made.
+
+## Amendment of 2026-12-23: an entry dates every read through its link
+
+An `asOf` entry says which version a path through a link reads, whoever's rule the path belongs to. The generator kept
+the entries of an emit with its rules, so an emit that had entries and no rule lost them. A rule of another emit that
+reached the link in the middle of its path, such as a payment's `invoice.subscription.plan` over an entry of the
+invoice, then read the version the invoice's key picked. A `within` date over such a path lay inside the wrong version,
+a column every version shares held a value where no version was valid, and a tracked column was refused (`FLX-6106`) with
+a message that asked for the entry the bundle had. `fluxsim verify` follows the entries of every emit (section 8), so it
+failed the run.
+
+- **The entry stands alone.** An emit with entries and no rule keeps them in its generator plan, as a `rules` member
+  with no rule in it, where a rule of another emit reads through one of them. The read is section 8's, with the same
+  NULL for a key that is NULL and for a date no version covers. A rule on the emit changes nothing about it.
+- **An entry nothing reads through** changes no row. The emit's plan holds nothing of it, and its `generatorDigest` is
+  the one it had.
+- **Recorded plans.** A new plan with such a read says `linkedRows: "named"`, which the plan digest covers. A
+  recorded plan without it replays the read it was made with. Every other plan keeps its bytes.
+
+## Amendment of 2026-12-23: a version's link reads the row its stored key names
+
+Section 6 carries a foreign key other than the parent's: every version stores the key its entity's first version
+picked. The reader of a link did not follow it. It worked out the pick on the version's own row, so on a later version
+a read through the link reached another row than the stored key names. That held for every reader: a rule of the
+history, a rule or a `within` date of another emit that crosses the link, a copy, and a column drawn `given` a column of
+the linked row when the column is drawn on each version. `fluxsim verify` joins the written keys, so it failed the run.
+
+- **The read.** A link through a carried key reads, on every version, the row the entity's first version picked. A
+  projection takes the value from the version, and a clone's later steps take it from the entity's last one, so both
+  follow. The `parent` relationship and a link with a `links` condition were read rightly and do not move.
+- **Recorded plans.** The key's entry in the history's generator plan says `linkedRow: "firstVersion"`, and the plan says
+  `linkedRows: "named"`, the key of the amendment above, only where something reads through such a link. A recorded
+  plan without the key, and a clone of its run, keep the rows they were made with. Every other plan keeps its bytes.
+
+## Amendment of 2026-12-24: `init` writes the history an exact profile publishes
+
+An exact profile, checked before it leaves its owner, withholds the ends of a column few records hold, publishes a
+mean beside each number column's histogram, and counts pairs of categorical columns. Each of the three kept `init`
+from writing a history, or a part of it. The generator is unchanged.
+
+- **A whole-number key and its mean.** `init` cuts a number column's bins toward its published mean (ADR 0014),
+  before anything knows that a history lays the column out, one value for each entity. The amendment of 2026-11-27
+  fills a bin to its width, and a cut bin has too little of it: 320 ids counted in bins up to 500 were left 262 values.
+  Where the cut bins hold fewer values than the entry has entities, and the published ones hold enough, the key takes
+  the published ones. Its mean is then read and not scored, since they do not keep it, and the report says so. Where
+  neither holds enough, plan's refusal stands. A key whose cut bins hold its entities keeps them, and its bytes.
+- **An open bin of first starts.** A profiler that withholds the earliest start runs the outer bin to the end of its
+  ladder, the first instant of the year 1; for the latest start it is the last of the year 9999. Such an edge says
+  that there is no published end, not that an entity starts there. `init` cuts it at the window, or at `until`, and
+  the bin keeps its count. How the entities spread over the days inside it is not known: they are drawn evenly, and
+  the report says so. Any other edge outside the window, and an open bin that lies outside it, leaves the histogram
+  unused as before, which the report now names too where the entry is left without a `start`.
+- **A history file and the pairs.** `init` draws one column given another from their grouped counts, and chose the
+  pairs without a look at the history file. A column that changes between versions cannot be drawn given another, nor
+  another given it, and the column of the file's `end` declares levels, so it cannot be drawn given another; plan
+  refused the bundle. `init` now writes such a bundle once more without the pairs plan refuses, and their grouped
+  counts are unused with that reason. The other pairs stay, one drawn given the column of the `end` among them, and a
+  bundle plan takes at once is never written again. The rule is for the pairs within the history's table: a column
+  another table draws given a tracked one through a link, and a clique over a tracked column, are refused as before.
+  The contract's `lifecycle.endMarker` still gives way to a pair of its column, with the note that says so. A history
+  `init` infers is not touched: the amendment of 2026-11-27 carries a candidate that is drawn given another column.
+- **What moves.** Bundles that plan refused, or that were written without the history, and a new bundle from a
+  profile with an open bin of first starts. Every other bundle keeps its bytes, and no recorded plan moves.

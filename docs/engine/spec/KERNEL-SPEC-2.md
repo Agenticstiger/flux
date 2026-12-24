@@ -343,6 +343,48 @@ natural key follows one goes on with its entities' keys, and a continued stream 
 one, its key or another, is refused (`FLX-3403`). So is a history with `arrivals` whose natural key follows one: a new
 entity needs a new key.
 
+### 6.5 Text cells written by a pinned Faker
+
+A column the Simulation lists under `text` (ADR 0030 sections 5 and 6, SEAM-FIDELITY-SPEC section 3) takes each value
+from one call of a Faker formatter, whose random draws come from the cell's own rule stream:
+
+```text
+path  = ("sim", sim_id, "gen", exposeId, "row", i, "rule", R)      R = the canonical JSON of ["text", column]
+position 0        the locale: categorical over the declared shares (section 4), only when two or more are declared
+positions 1, ...  Faker's draws, one position for each value drawn
+```
+
+The stream is keyed with the row emptied and counted by the row (section 2), so a cell depends on its row and nothing
+else, and any `--jobs` or `--shard` gives the same bytes. A column's `nullFraction` draws at index 0 of the cell's own
+path, as for every column, and a NULL cell reads nothing here. The generator is the one Faker's `Factory.create(locale)` makes, with
+its default providers and weighting, and it is given a random source whose methods read the next position `p`:
+
+| Call | Value |
+|---|---|
+| `random()` | `uniform53 / 2^53` |
+| `getrandbits(k)`, `0 <= k <= 256` | the first `k` bits of the block of `(i, 0, p, 0)`, `w0` first, most significant bit first |
+| `randrange(start, stop, step)`, `randint(a, b)`, `choice(seq)` | the value of the range, or the element, at `bounded(m)`, `m` the number there are |
+| `choices(population, k=n)` | `n` positions, each as `choice` |
+| `choices(population, weights, k=n)` | `n` positions, each the first element whose running sum exceeds `uniform53 * total / 2^53`; a weight is the exact rational its binary64 is, and the sums and the comparison are exact; `cum_weights` in place of `weights` gives the running sums themselves |
+
+Every other method refuses, and so do an empty choice, a weight below zero and a total of zero. A cell takes at most
+4,096 positions from 1. A value is written in NFC, as every string of a row is (KERNEL-SPEC §9). One that is no string,
+holds a lone surrogate, or is longer than its column's declared type allows is refused by row (`FLX-3424`), and nothing
+is repaired.
+
+So a value depends on Faker's code and data, which the declared version fixes, and on these words, which
+`tests/vectors/text-vectors.json` fixes. It does not depend on the Python version, whose `random` promises only
+`random()` across versions. A run under another Faker is refused (`FLX-3423`). The table `text/1` names the formatters
+and locales a column may use: 25 formatters and the 110 locales of Faker 40.54.0, 2,589 pairs. The other 161 are left
+out: 17 call `sample` or `uniform`, 3 do not exist, 25 are the renamed locale `fr_QC`, 2 `catch_phrase` pairs return
+their own template, 10 `country` lists hold garbled names, 103 `prefix` and `suffix` pairs only ever return an empty string, and
+`city` under `it_IT` moves with `PYTHONHASHSEED`. A pair that is left in can still give an empty string on some rows,
+as `company_suffix` does under `zh_TW`.
+
+In a history a text column is carried (section 8.4): it is drawn on an entity's first version and repeated on the
+others. A clone (section 8.8) draws a continued event's text at that row's own number, and a new entity's at its first
+version's row `N + m`, which its later versions repeat.
+
 ## 7. `permute/2` (replaces the round function of KERNEL-SPEC §4.1)
 
 The split, the four alternating Feistel rounds and cycle walking of KERNEL-SPEC §4.1 hold. Only the round function
@@ -718,7 +760,8 @@ one `uniform53`, and 1 to 255 are reserved.
 version's key, the parent's key, a validity column, the activation, a tracked column or the end column) and that no
 rule sets takes, on every version, the value its own cell draws on the entity's first version row. The later rows'
 cells are never drawn, which moves no draw, since every cell has its own counter. A foreign key other than the
-parent's is picked on the first version row and carried too. Rules run on each version row after these values.
+parent's is picked on the first version row and carried too, and a read through its link reaches, on every version, the
+row that pick named (ADR 0017, the second amendment of 2026-12-23). Rules run on each version row after these values.
 
 **The parent bound.** An entry with `parent.lifetime: true` keeps each entity to the lifetime `[ps, pe]` of its parent
 row (ADR 0017, amendment of 2026-11-24). `ps` and `pe` are the parent's start and last-day cells in the chain's unit
@@ -1138,8 +1181,8 @@ A history with `arrivals` is refused (`FLX-3403`, naming the emit and the column
 not one a continued key may be (**Keys**, below); when a generator plugin or a `conditions` group sets a column of its
 emit; when its parent's foreign key declares a `nullFraction`; when the emit has another key than its surrogate and
 its natural one, a parent it is `one_to_one` with, a foreign key whose pick is not `declared`, `uniform` or `weighted`, a column drawn given one the
-history sets or given a column of its parent, a copula over a column the history sets, or a conditional or as-of link; and when a rule of
-the emit reads another row, the surrogate key or `spec.timeBounds.end`. So is an `R` above `10^6`. An `R` outside section 5.4's
+history sets or given a column of its parent, a copula over a column the history sets, a conditional link, or an as-of
+link beside a rule of its own; and when a rule of the emit reads another row, the surrogate key or `spec.timeBounds.end`. So is an `R` above `10^6`. An `R` outside section 5.4's
 bounds is `FLX-5021`, and a tick that expects more than `10^6` candidates is `FLX-3406`. The surrogate key is not drawn
 at row `N + m`, and a continued events emit does not carry it: the rows the history's own emit adds are numbered `N + p`
 by their place among its inserts (**Deltas** and **Keys**, below), which is another number than `N + m`.
@@ -1190,7 +1233,8 @@ is continued), or one INT column with neither a declared range nor bins, whose k
 from 1, so row `N + p` takes `N + p + 1`. Every other primary key is `FLX-3403`, a key spread over a declared range
 among them. A row past an identifier's space, or past the INT ceiling `2^63 - 1`, is refused. Every other column of an
 events emit's continued row is drawn on the generator's cell path at row `N + p`, as a genesis row's is. On the history's own emit
-`N + p` is only the place its surrogate key takes: no cell is read there, and the cell rows from `N` on are the candidates'
+`N + p` is only the place its keys take, the surrogate key and every other column the contract keeps unique, each by the
+rule above for its own layout: no cell is read there, and the cell rows from `N` on are the candidates'
 `N + m` for new entities, whose cells later versions carry. A column whose draw reads
 `N` is refused where the rules are compiled, which `plan` runs (`FLX-3403`, naming the emit and the column): a column under
 `allocation: exact`, a column a generator plugin makes, and a rule that holds a window over siblings.
@@ -1221,7 +1265,11 @@ what `plan` accepts a clone runs. A rate outside section 5.4's bounds is
 through `before` or `after` to, the history's validity start, its validity end or its primary key (its surrogate
 key), since such a column has no value until the version closes and a step of the continuation gives no version that
 has closed; and a plain `when`, which reads row values that the continuation does not draw before it keeps an event
-(`on` is read as before).
+(`on` is read as before). `plan` and the start of a clone also refuse (`FLX-3403`, naming the emit and the column) another
+unique column of the history that the **Keys** paragraph gives no value past row `N`, and an events emit that reads one it
+does. A unique column the history sets itself is laid out by no key and is not refused: its validity start and end, its
+natural key and the columns of a relationship, which every version of an entity shares. A clone that is resumed is not held
+to this, and its export is.
 
 **The clone's stream.** A continued stream's NDJSON carries no tombstone after a `d`: the row of a `d` is the
 event, and a sink that needs a tombstone adds it. A column of an events emit that has no `before`, `after`, `op`,
@@ -1269,6 +1317,19 @@ refusal names the window it checked and advises a shorter tick only when one can
 mean of its bins taken at the middle of the units each holds, weighted, with its `open` weight at the lower edge of
 the last bin, and a `length`'s that of its table; every member of a dwell family is checked, and the `length` where
 the rule declares no dwell or a level of the family's column has none. The cap moves no draw.
+An entry that multiplies the rate of the dwell is held to the cap when it is proposed. With `m` the multiplier and `mean`
+the shortest mean of the dwells its group can take, it is refused when `m > 1` and `b / least + a * max(m / mean, 1 / least) > 3615`
+for a stretch one call can read: `b` units before the entry holds and `a` units after. `least` is the shortest mean of any
+dwell of the rule, or of the `length` where a level takes it, and at least one unit: an entity can move through any level in
+one stretch, so the fastest rate it can meet bounds its steps. The stretches are the widest call of a later tick (`b = 0`), which is the tick plus the longest lag of the events, in whole days
+when the chain or the records are dates, since an event that waits holds its entity's later steps back; and, for an entry given by the first tick that
+reaches `G+`, all from `G` to the end that call reads to. A stretch of at most `4096` units is never past the cap. `3615` is
+the largest whole `n` with `n + 8 * sqrt(n) <= 4096`: steps come at random, and that leaves eight standard deviations of a
+Poisson count. Two entries that change no dwell are held to it as well: a multiplier below 1 on the hazard of ending, and a row
+of `transitions` that is not the bundle's own (each share rounded up or down to a whole millionth, where one state of the largest share may give up a millionth for each state whose share is under one, since a row gives that state a whole one). Each is refused when
+`(b + a) / least > 3615` for a stretch, or when a multiplier in force on the dwell is one this rule refuses at the tick it was given for, since the entity
+may then stay in the shortest dwell for the whole stretch. A row of a column that no dwell, no hazard and no `by` of another open parameter
+reads is not refused, and neither is a value in force for its group the tick before. A stored log is not held to this rule when it is read or made again.
 
 **Section 12.** The `arrive` path is additive: the literal `arrive` stands after `exposeId` where no other shape has it,
 only a rule that declares `arrivals` reads it, nothing that exists moves, and `tests/vectors/kernel2-arrival-vectors.json` holds
@@ -1300,6 +1361,7 @@ of a column a key of its own.
 | `tests/vectors/kernel2-streams-vectors.json`, `formattedIdentifiers` | Section 6.4's formatted identifiers: the rows key, each pattern's key and the values of the first rows, for a pattern at its capacity, three patterns with an escaped prefix, a tie, a pattern with no share, and spaces past `2^63` and `2^128`. |
 | `tests/vectors/kernel2-streams-vectors.json`, `countedLayouts` | Section 8.1's counted layouts: the path's key label and key, `e`, `sigma` for every rank, the slot values, the expected counts as exact fractions and the counts per parent row with their offsets, and the parent of the first, the last and a run boundary child row; with no shape, with bins and a minimum, with levels whose slot values total the child rows, with a parent condition, with a hook alone, with a hook and tied expected counts under a shape, with a constant hook, whose counts equal the shape's alone, and with three `one_to_one` layouts, one whose allotment the cap moves from a parent of class `1` to one of class `0`, one the cap leaves as the allotment, and one under a hook that moves two spare children by `y`. |
 | `tests/vectors/kernel2-streams-vectors.json`, `exactAllocations` | Section 8.3's exact allocations: the path's key label and key, the class weights as exact fractions, the counts and first slots per class, and the slot and class of rows; four levels over 26 rows, the same with a `nullFraction` (a NULL class), four bins over 1000 rows (chosen rows only), and a column given the first one, with the parent class and child class of every row, the group sizes and the count of every pair of a parent class and a child class. |
+| `tests/vectors/text-vectors.json` | Section 6.5's text cells: the path's key label and key, counters and blocks; one call of each method of the random source; a column of two locales; and, for each formatter and locale of `text/1`, a sha256 over its first 16 values, cut to 16 hex digits, with the first values of a few pairs written out. |
 | `tests/vectors/kernel2-history-vectors.json` | Section 8.4's and 8.5's paths: each path's key label, key, counters and blocks; the layouts, chains, fits, ended entities and reasons of chosen entries, and the derived counts and allotments of chosen projections. |
 | `tests/vectors/kernel2-transforms-vectors.json` | The logarithm's and AS241's constants by bit pattern; `log` and Φ⁻¹ at their region edges; per declaration, the binary64 constants of section 5.3 and the `z` bits and units of each probed `uniform53`, a declaration whose tails are taken as zero among them; the exponential's units. |
 | `tests/vectors/kernel2-copula-vectors.json` | Section 8.6's copula path: the key label, key, counters and blocks of chosen rows, and for each `u`, `z`, `x`, the bin thresholds, the bin and grid index and the value, and the plan's `alpha`, factor and its digest, for three small copulas: one whose matrix passes, one that is shrunk, and one with a bin of weight zero. |
@@ -1349,6 +1411,10 @@ contract or bundle rule's `R` holds, and a hidden name is one no contract column
 column's is refused), so each address is new. (3) Nothing that exists moves: no existing path changes its address,
 derivation, draws or reading, and every other cell, column and table keeps the bytes it had. (4) `tests/vectors/kernel2-dates-vectors.json`
 holds the key, counters and blocks of the dates stream and of a hidden column's cell path.
+
+The text stream of section 6.5 meets all four. (1) Only a column listed under `text` reads it. (2) Its `R` starts with
+`"text"`, which no other rule stream's does. (3) Nothing that exists moves, and a text column keeps its NULL draw on its
+own cell path. (4) `tests/vectors/text-vectors.json` holds the key label, the key, the counters and the blocks.
 
 The paths of section 8.4 meet all four. Each has at the place after `exposeId` a literal no other shape has there, a
 bundle without a `history` entry never reads them, nothing that exists moves, and

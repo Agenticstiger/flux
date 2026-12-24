@@ -6,7 +6,7 @@ title: "ADR 0044: a model proposes to a clone; the engine decides"
 
 ## Status
 
-Accepted 2026-11-29. Partly built: the client for a model server on a loopback address and the check a server passes before a clone starts (see the amendment of 2026-12-17), the skill runner and the outcome store (see the amendment of 2026-12-22), and the scenario and archetype skills (see the second amendment of 2026-12-22); the text skill and the command line are not. It amends [ADR 0004](./0004-concordia-tinytroupe-adapt-the-pattern.md) for clones:
+Accepted 2026-11-29. Partly built: the client for a model server on a loopback address and the check a server passes before a clone starts (see the amendment of 2026-12-17), the skill runner and the outcome store (see the amendment of 2026-12-22), the scenario and archetype skills (see the second amendment of 2026-12-22), and the folder that moves a clone's outcomes (see the amendment of 2026-12-23); the text skill and the command line are not. It amends [ADR 0004](./0004-concordia-tinytroupe-adapt-the-pattern.md) for clones:
 the kernel still plays Concordia's game master, and TinyTroupe's replay cache becomes an outcome store written ahead
 of use. This is the model-assisted mode, `fidelity: agentic`, on top of the deterministic clone of
 [ADR 0043](./0043-a-living-clone-runs-a-world-forward-on-a-clock.md); every rule of that record holds here. The
@@ -510,3 +510,46 @@ its description and is reviewed against this table before it merges.
   `packages/flux-engine-agentic/tests/test_skills.py`, `tests/clone/test_proposals.py`,
   `tests/agentic/test_prompt_independence.py`, `tests/agentic/test_scenario_clone.py` and
   `tests/agentic/test_scenario_crash.py`.
+
+## Amendment of 2026-12-23: the test of threat row M1
+
+- **What is built.** `tests/agentic/test_hostile_answers.py` steers one clone with hostile answers, two a tick, through the
+  real runner, judge and kernel. A stand-in server draws them from 15 families: replies that are no chat completion;
+  answers with a value outside its range, of another type or missing, with members the schema does not list (a `from`,
+  an `author`, a path), with text round them, one slot twice or no JSON number; answers cut at the budget or sent with a
+  refusal; and answers that fit the schema and go to the ends of it. A pull request runs 200 and the nightly tier 10,000.
+- **What it holds.** An answer that should fail a check yields no entry. Each entry starts at the tick it was asked
+  for, follows every entry before it and is written once. It holds what its own slot was answered or, where a row's
+  answer passes its caps, a row at the cap. It lies in its range, and both caps hold after every entry, by the test's
+  own arithmetic. The scenario's entry stands over the archetype's of the same tick: without the outranked entries the
+  clone makes the same events. Text the server planted is in the outcome store and in no other file of the clone. A
+  replay with no server gives the same head.
+- **No enforced line fails.** `clone verify` still refuses a clone that asks a model (`FLX-4122`), so the lines are read on
+  a clone that asks none and is given the same entries log. Its events are the same bytes at every tick.
+- **What it does not say.** How often a given model follows a planted instruction. The hostile cases of
+  `packages/flux-engine-agentic/evals` measure that.
+
+## Amendment of 2026-12-23: a clone's outcomes move in a folder
+
+- **What is built.** `export_outcomes` and `import_outcomes` (`flux_engine_agentic.outcomes_folder`), the copy section 5
+  names, as library functions. The format, the checks and the caps are in
+  [OUTCOMES-FOLDER-SPEC.md](../spec/OUTCOMES-FOLDER-SPEC.md). The commands `fluxsim clone outcomes export | import` are not
+  built: no command replays such a clone yet, so they would serve nobody, and they read the same folder when they come.
+- **More than the store and its index.** The folder also carries the leaves and the entries log. The leaves are what an
+  import holds the outcomes and the entries to, and a replay without the entries gives another head.
+- **The leaves decide.** An import takes the head from its caller and never from the folder. Under that head the leaves fix
+  the calls, their order, the digest of each outcome and of each tick's entries, so an outcome that is planted, dropped, repeated or
+  moved is refused before a replay, by tick and skill.
+- **What no leaf binds.** An index line states a kind, a model name and the tokens used beside the digest its leaf binds. A changed
+  model name would leave the head as it is, and the evidence states that name. So an import works all three out from the
+  reply again. The run id and the token budget a line states are left to the replay, which refuses a wrong one. A wrong tick
+  length is found only when it moves an event to another tick, so it has to come with the head.
+- **For a replay only.** The copy has no `clone.json`, so nothing resumes it, and both functions write a new folder, so nothing is
+  merged.
+- **What it discloses.** A reply is kept as the server sent it and a leaf binds its bytes, so nothing in it can be
+  blanked out. Both functions return what the folder holds that may be private, and the person decides.
+- **Threat model rows this touches.** M4: a clone replays on another machine from its outcomes alone. M9: a changed, foreign or missing outcome is
+  refused at the import. M5: a key set on the client is in the folder only if the server's reply repeats it. M3: notes leave with the folder only where a reply
+  repeats them, and the result counts such replies. The tests are `tests/agentic/test_outcomes_folder.py` and
+  `tests/agentic/test_outcomes_folder_crash.py`, with a folder recorded once and replayed to its head on every system the tests
+  run on.

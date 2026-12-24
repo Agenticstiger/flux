@@ -24,10 +24,12 @@ The rules run from the most the profile says to the least. Each row is one rule,
 | the same, grouped by an INT column the profile lists at most 64 whole numbers of (a `levelHistogram/1` or `support/1`) | that INT column declared as a categorical over those integer levels (canonical decimal text, each inside the contract's range), then `given` it as above | profile |
 | a histogram or level counts `per` the columns a contract `dependency` follows, when those columns are a key of the table or a relationship's foreign key | the dependent column drawn from that statistic in place of the one that counts rows, no histogram or mean property for it (a run's properties count rows, the statistic counts entities), and a choice that says so | profile |
 | children per parent of a relationship the contract declares (`relationships`) | a `counts` entry whose `children` are the histogram's classes, so each class of parents holds its published share of the parents; a relationship the layout cannot place keeps the foreign key's `bins` and `binWeights`, each class a share of the parent's keys | assumption, from the profile's counts |
+| the joined rows of a relationship: how many violate a contract rule, or the histogram of a difference or a ratio over a parent column (format `1-8-0`) | the rule's `target`, or its draw (`generates` and `distribution`), and an entry of `fidelity.relationships` that `verify` compares the run with | profile, with the tolerance assumed |
 | as many distinct values as values | `unique: true`: an identifier the engine derives | no number |
 | an `enum(...)` type | `support: declared`, with `maxCardinality` its number of levels | contract |
 | a key, in its `semantics` | no key of its own: the engine reads keys from the contract | no number |
 | a `derive` in the contract's `invariants`, with no `when` | no draw, and a `range` from the rule's exact bounds over the columns it reads (or its published histogram's edges when they hold them), with its published statistics scored through the rule | contract, or profile for the edges |
+| such a `derive` whose `percent` band lets some rows violate it, over a number whose bounds `init` cannot work out (a copy of a parent's column), a text with no listed levels or a `BOOL` | the column's own bins or levels, which only the rows that violate the rule are drawn from; no range and no property. A text or `enum` with listed levels keeps its `support` for them, and a date is drawn over the run's window | profile, or assumption |
 | a `range` rule in the contract's `validationRules` (`between A and B`, or `>=`, `>`, `<=`, `<`) | the bound on the bins, levels and tails of a drawn number column; a column with nothing published draws evenly over it | contract |
 | a `dependency` in the contract | the column keeps its draw and gets no `mean` property, since the run draws it once per value of the columns it follows | contract |
 | nothing, or a withheld value | an assumption, stated with its reason | assumption |
@@ -111,6 +113,24 @@ These rules shape the assumptions:
   the bundle says so. A column with a null fraction, one a summary over the children sets, a key, a column of a
   rule, or one drawn given a linked row cannot be given. The ledger says why, and the entry has no `given`.
   A relationship's noisy histogram is read as its point estimate, as a column's is, with its noise in the ledger.
+- A joined-row statistic that sets a rule's target or draw is also declared in the child's
+  `fidelity.relationships`, so `verify` compares the run with it. One that sets nothing is not declared. One that `verify`
+  would refuse whatever the run holds is left out, and `init` prints it with the reason: a difference of two dates, bins off the
+  block's grid, a parent that keeps versions of its rows under the key, a profile that joins on other columns. A run draws one
+  difference or ratio for every parent alike and cuts it to the rule's bounds, and it draws a row that violates the rule or is not covered by it from the column's own
+  statistics, so the check of its histogram can fail
+  ([what to do then](../how-to/score-a-run-against-a-profile.md#a-histogram-over-joined-rows-is-outside)). A committed slice cannot
+  answer a block that declares `relationships` (`FLX-5039`): to check such a bundle against a slice, take the entry out first, with the lines of the
+  `parameters` register that point into it, and lower the position in the lines that point into a later entry.
+- A joined-row histogram draws a column only where the engine can draw it there. When the plan refuses the bundle and
+  accepts it without such draws, `init` brings them back in the profile's order and keeps each one the plan accepts. The
+  others are listed as unused with the plan's reason and the rule they would have kept: the column keeps its own draw, so
+  rows can break that rule, and `verify` fails a run in which more do than it allows. This comes before a projection or a history
+  is left out, and before a `--history` file or a `--window` is refused. A date within its parent's lifetime and a column
+  drawn `given` one of its linked row give way before a draw, where a draw makes that lifetime or that column differ
+  between the versions of an entity and no `asOf` entry names one: without them only a statistic is unused.
+  For a history of more than 2,000 entities and tables of more than 1,000,000 rows together, `init` cannot check a draw on a table of
+  periods, events or snapshots in every case: run `fluxsim plan` on the bundle.
 - A table whose profile publishes `kendallTau/1` gets one `fidelity.copula`. The same holds for `spearmanRho/1` when no Kendall value is published for
   any pair. The copula covers the number and timestamp columns that `init` draws from bins and
   weights, with no `given` and no `allocation`. It leaves out any column that a clique, rule, key, relationship, history or date
@@ -135,6 +155,15 @@ These rules shape the assumptions:
   takes as many opaque levels as rows, so the key can hold one value per row. A key's
   columns declare no `nullFraction`, nor does an `inner` foreign key, and a composite
   foreign key takes its nulls from its first column alone.
+- A history's entity key that is a whole number keeps the bins the profile publishes where the
+  bins cut to its mean would hold fewer values than the history has entities. The mean is then
+  read and not scored.
+- A histogram of first starts whose outer bin is open, since the profile withholds the earliest or
+  the latest start, is cut at the time window and keeps that bin's count. The days inside the bin
+  are not known, and the entities start evenly over them.
+- With `--history`, a bundle the plan refuses for a pair of columns of the history's table is written
+  again without it: a column the file tracks takes part in no pair, and the column the file ends its
+  entities on is not drawn given another. The grouped statistics of such a pair are listed as unused.
 - A histogram's outer edges are often round numbers beyond the data. Its draw keeps to
   the published `min` and `max`, while the check reads the histogram's own edges.
 - Drawn evenly within its quartile bins, a column would average a value away from the published

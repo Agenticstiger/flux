@@ -333,6 +333,7 @@ export default defineUserConfig({
                 '/engine/spec/RESULT-SPEC.md',
                 '/engine/spec/MODEL-LOCK-SPEC.md',
                 '/engine/spec/PRIVACY-STATEMENT-SPEC.md',
+                '/engine/spec/OUTCOMES-FOLDER-SPEC.md',
               ],
             },
           ],

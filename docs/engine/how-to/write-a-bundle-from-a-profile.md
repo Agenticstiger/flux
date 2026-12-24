@@ -214,7 +214,7 @@ The `profile:` line is the command's ledger ([ADR 0014](../adr/0014-init-reads-e
 each statistic on its own, with its state, and `ledger.unused` is the Simulation's list: what an
 owner can leave out of the profile. The profile reader sometimes needs one of an entry's statistics: a calendar entry holds at least one of its three histograms. Then `ledger.unused` names the whole entry when none of it is read, so a profile with exactly those pointers dropped is one the reader accepts. Drop that list, not every statistic marked unused. A profile with a `confidentiality` block can be cut only where its `sensitiveStatistics` pointers still reach their statistics: the entries name statistics by JSON Pointer, so a cut that drops one, or drops an earlier statistic of the same list so that one moves up, leaves a pointer reaching nothing, and `init` refuses the cut profile with [FLX-5036](../reference/errors/FLX-5036.md). A cut that drops only statistics the block does not name, none of them ahead of one it names, is accepted.
 
-A profile of format 1-7-0 can state that its release was coarsened, or that its owner transformed columns or perturbed statistics before releasing them ([PROFILE-SPEC section 5c](../spec/PROFILE-SPEC.md)). When its tier is not `full`, `init` names it in one line ahead of the `profile:` line, for example `profile tier: coarse, distorted (sensitive columns held to 4 bins and 3 levels, shares in steps of 0.05; 3 columns transformed by scale, shift, permute; 1 statistic perturbed)`, and `--json` holds the same statement under `confidentiality`. A profile of the `full` tier, and one that holds no such block, gets neither. The numbers a transformed column publishes are the profile's own and are not the source's, so `init` assumes nothing about that column's absolute values, calendar or level names. The line names no column and no statistic; `confidentiality.transforms` and `confidentiality.perturbed` in `--json` do.
+A profile of format 1-7-0 can state that its release was coarsened, or that its owner transformed columns or perturbed statistics before releasing them ([PROFILE-SPEC section 5c](../spec/PROFILE-SPEC.md)). When its tier is not `full`, `init` names it in one line ahead of the `profile:` line, for example `profile tier: coarse, distorted (sensitive columns held to 4 bins and 3 levels, shares in steps of 0.05; 3 columns transformed by scale, shift, permute; 1 statistic perturbed)`, and `--json` holds the same statement under `confidentiality`. A profile of the `full` tier, and one that holds no such block, gets neither. The numbers a transformed column publishes are the profile's own and are not the source's, so `init` assumes nothing about that column's absolute values, calendar or level names. The line names no column and no statistic; `confidentiality.transforms` and `confidentiality.perturbed` in `--json` do. A scaled column's entry there carries `distortion`, the widest band the owner states for the column's statistics. The band is that of the figure that lies furthest from the measured one: less than 2% away (`under2`), from 2% to below 5% (`2to5`), or 5% or more (`5andOver`). A perturbed statistic has no band, so `distortion` says nothing of it. `plan` and `run` print the same `profile tier:` line, and `verify` names each transform with its band.
 
 A profile cut by dropping the `ledger.unused` list can leave an entry in part. Examples are a date pair with its `order` and no statistic, an exposure with one of its counts, or a history with some of its members. From 0.13.0 the engine reads each member that is left, checks it as in a whole
 entry, and `init` and `plan` accept the profile. `init` then writes the bundle it wrote from the
@@ -312,6 +312,42 @@ and the report names it and the reason under `assumed`.
 With `--clone`, `init` also leaves out the identifiers of the continued history's versions and events,
 except its natural key: a clone adds rows, and a format has values for the rows of one run only. The
 report names each one.
+
+### Give a column plausible text
+
+A profile publishes no names, streets or remarks, so `init` gives such a column opaque levels such as
+`full_name-1`. To write plausible text instead, take the column's entry out of `fidelity.columns` and
+its entries out of `parameters`, and list it under `text` with a Faker formatter and the share of each
+locale:
+
+```yaml
+text:
+  faker: "40.54.0"
+  columns:
+    reader:
+      full_name: {formatter: name, locales: {en_GB: "0.7", de_DE: "0.3"}}
+      remark: {formatter: sentence, locales: {en_GB: "1"}}
+```
+
+Faker is an optional dependency, pinned exactly because its values change between releases:
+
+```text
+pip install 'flux-sim-engine[text]'
+```
+
+The formatters are `name`, `first_name`, `last_name`, `prefix`, `suffix`, `company`, `company_suffix`,
+`job`, `catch_phrase`, `bs`, `street_address`, `street_name`, `building_number`, `city`, `postcode`,
+`country`, `address`, `phone_number`, `safe_email`, `user_name`, `url`, `word`, `sentence`,
+`paragraph` and `text`. A formatter or a locale the engine does not write is refused by name.
+
+- A `nullFraction` may stay beside the text. Other statistics may not.
+- The report counts the locale shares as numbers no entry names. Give them a `parameters` entry with
+  your reason, as for any number you choose.
+- `address`, `street_address` and `text` can hold a line break.
+- A value longer than its column's type, such as `varchar(40)`, stops the run and names the row. A clone
+  goes on drawing, so give its columns room for the longest value the formatter can write.
+- The values are made up, and Faker keeps `safe_email` to reserved domains. A generated `url`,
+  `phone_number` or name can still match a real one, so contact nobody with them.
 
 ## 5. Run it, check it, ship it
 
