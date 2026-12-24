@@ -26,4 +26,4 @@ spec:
       provenance:
         # The canonical digest of tenant-renewal-risk.fluid.yml: the run refuses
         # a contract that moved away from the one this simulation was written for.
-        contractDigest: "sha256:d6acd6e605f488289c5b7ef47f871d55d46ee1318ba34833defbb967a36d6abc"
+        contractDigest: "sha256:19de9c331d199240bb0730fe171c697e44ab5096fa87e1b547b814eec2f726ed"

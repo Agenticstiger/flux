@@ -89,6 +89,6 @@ exposes:
       platform: databricks
       format: delta_table
       location:
-        database: tasc_gold
+        database: towers_gold
         schema: commercial
         table: tenant_renewal_risk_moment
