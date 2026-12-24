@@ -216,6 +216,10 @@ jobs:
         env:
           FLUX_EXAMPLES_REQUIRED: "1"
         run: >-
-          python -m pytest -q -n auto -m "not slow"
-          tests/seam tests/governance tests/vectors tests/evidence
+          python -m pytest -q -n auto
+          tests/seam tests/governance tests/evidence
           tests/test_cli.py tests/test_spec_shim.py tests/test_flux_examples_gate.py
+          tests/test_describe.py tests/core/test_errors.py tests/sample/test_protect.py
+          tests/author/test_contract_digest_decimals.py
+          tests/stages/test_input_digest_closed_set.py
+          tests/stages/test_ship_fidelity_bundle.py tests/acceptance/test_public_verify.py
